@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -14,6 +15,7 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -107,7 +109,7 @@ class ReleasesTest {
             MockResponse().setResponseCode(302).setHeader("Location", "/other"), MockResponse().setResponseCode(301).setHeader("Location", "/other"),
             MockResponse().setResponseCode(403), MockResponse().setResponseCode(404), MockResponse().setResponseCode(204),
             MockResponse().setBody("not json"), MockResponse().setBody(large), MockResponse().setChunkedBody(large, 4096),
-            MockResponse().setBody(answer()).setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY),
+            MockResponse().setBody(answer()).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY),
         )
         for (it in answers) {
             server.enqueue(it)
@@ -171,11 +173,15 @@ class ReleasesTest {
     @Test
     fun turningItOffEndsTheWait() = runBlocking {
         val releases = Releases(FakeSettings(), Version(0, 8, 0), HttpUrl.Builder().scheme("https").host("example.test").build())
+        val started = CompletableDeferred<Unit>()
         val ended = CompletableDeferred<Unit>()
         val app = launch {
-            releases.follow { try { awaitCancellation() } finally { ended.complete(Unit) } }
+            releases.follow {
+                started.complete(Unit)
+                try { awaitCancellation() } finally { ended.complete(Unit) }
+            }
         }
-        yield()
+        withTimeout(5_000) { started.await() }
         releases.enable(false)
         withTimeout(5_000) { ended.await() }
         app.cancel()
@@ -194,7 +200,7 @@ class ReleasesTest {
         withTimeout(5_000) { awaitRoute(state) }
         state.value = TunnelState(Phase.Unverified, "one")
         val stuck = wait(1)
-        kotlinx.coroutines.delay(100)
+        delay(100)
         assertTrue("a VPN that opens no sites is not left aside", stuck.isActive)
         state.value = TunnelState()
         withTimeout(5_000) { stuck.join() }
