@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0
+
+- **Apps without VPN** in Settings: choose apps that go around the VPN. The list is empty by default and stays on the phone. These apps show your real IP address and are not protected. They can still see that a VPN is on, so some may still refuse to work (#7).
+- A change of the list while the VPN is on starts after a reconnect. The app says so and offers it on every page (#7).
+- A tile for Quick Settings turns the VPN on and off. On a locked phone it can turn the VPN on; turning it off needs the unlock (#7).
+- **Disconnect** in the notification asks to unlock the phone. On Android 10 and 11, which cannot ask, the button is gone and a tap opens the app (#7).
+- The app explains the VPN question of Android only while the permission is missing, not after every restart (#7).
+- A report has the number of apps that go around the VPN, without their names (#7).
+- The app tells you when a new version is out and what is new, and opens the right APK in your browser. It asks GitHub at most once a day, while the app is open, through the VPN when it is on, and sends nothing about you or your phone. You can turn it off in **Settings → About** (#12).
+- The guide shows how to follow the releases with Obtainium (#12).
+
 ## 0.7.0
 
 - **Find the best connection** checks your connections one after another, without turning the VPN on, and shows which work and how fast they are. You choose one; the app never switches by itself. A connection without encryption is not checked, only offered when no other works (#10).

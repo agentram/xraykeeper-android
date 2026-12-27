@@ -1,15 +1,18 @@
-// The emulator runs this HTTPS client under the shell UID, outside XrayKeeper Tunnel.
+// The emulator runs this HTTPS client as the shell user or as another app, outside XrayKeeper Tunnel.
+// Exit code 2 means a problem of the test itself, 1 that the website was not reached.
 package main
 
 import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
+	"syscall"
 	"time"
 )
 
@@ -31,6 +34,14 @@ func main() {
 	}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	response, err := client.Get("https://www.gstatic.com/xraykeeper-egress-test")
 	if err != nil {
+		// The system code tells a refused permission from a route that leads nowhere. It holds no address.
+		var code syscall.Errno
+		var slow net.Error
+		if errors.As(err, &code) {
+			fmt.Print("failed: ", code.Error())
+		} else if errors.As(err, &slow) && slow.Timeout() {
+			fmt.Print("failed: timeout")
+		}
 		os.Exit(1)
 	}
 	defer response.Body.Close()

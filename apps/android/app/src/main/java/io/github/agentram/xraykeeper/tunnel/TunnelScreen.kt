@@ -1,5 +1,6 @@
 package io.github.agentram.xraykeeper.tunnel
 
+import android.net.VpnService
 import android.os.Build
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -7,6 +8,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.height
@@ -32,6 +35,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -48,10 +52,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,6 +72,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -91,7 +98,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 
 private enum class Page(val label: Int) {
     Home(R.string.app_name), Profiles(R.string.choose_profile), Settings(R.string.settings), Access(R.string.manage_access),
-    Best(R.string.find_best),
+    Best(R.string.find_best), Apps(R.string.apps_direct),
 }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -104,6 +111,7 @@ internal fun TunnelScreen(
     setLanguage: (String) -> Unit,
     ipv4Only: Boolean,
     setIpv4Only: (Boolean) -> Unit,
+    reconnect: () -> Unit,
     connect: (String) -> Unit,
     disconnect: () -> Unit,
     retry: () -> Unit,
@@ -119,10 +127,16 @@ internal fun TunnelScreen(
     val collect by model.collect.collectAsStateWithLifecycle()
     val best by model.best.collectAsStateWithLifecycle()
     val offer by model.offer.collectAsStateWithLifecycle()
+    val apps by model.apps.collectAsStateWithLifecycle()
+    val appChoice by model.appChoice.collectAsStateWithLifecycle()
+    val release by model.releases.newer.collectAsStateWithLifecycle()
+    val closedRelease by model.releases.closed.collectAsStateWithLifecycle()
+    val releaseCheck by model.releases.enabled.collectAsStateWithLifecycle()
     var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         now = SystemClock.elapsedRealtime()
         model.refreshSubscriptionsOnOpen()
+        model.checkApps()
     }
     LaunchedEffect(tunnel.checkedAt) {
         now = SystemClock.elapsedRealtime()
@@ -145,6 +159,7 @@ internal fun TunnelScreen(
     var codeHelp by remember { mutableStateOf(false) }
     var requestedProfile by remember { mutableStateOf<String?>(null) }
     var permissionExplanation by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     var explainedPermission by rememberSaveable { mutableStateOf(false) }
     var stopping by remember { mutableStateOf(false) }
     val presentation = connectionPresentation(tunnel, library?.selected, stopping, now)
@@ -168,6 +183,7 @@ internal fun TunnelScreen(
             requestedProfile = null
         }
     }
+    var appQuery by remember { mutableStateOf("") }
     var plainSwitch by remember { mutableStateOf<Profile?>(null) }
     var removal by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
@@ -194,19 +210,40 @@ internal fun TunnelScreen(
     }
     fun goBack() {
         if (page == Page.Best) model.stopSearch()
-        page = if (page == Page.Access) Page.Settings else Page.Home
+        page = if (page == Page.Access || page == Page.Apps) Page.Settings else Page.Home
     }
     BackHandler(page != Page.Home) { goBack() }
     // A page restored by the system without its results has nothing to show. Read the state of the
     // model itself: the collected one can still be empty right after a check starts.
     LaunchedEffect(page) {
         if (page == Page.Best && model.best.value == null) page = Page.Home
+        if (page == Page.Apps) {
+            appQuery = ""
+            model.loadApps()
+        }
+    }
+    /** The first connection explains the question of Android. With the permission there is no question, also after a restart. */
+    fun ask(id: String) {
+        val allowed = explainedPermission || runCatching { VpnService.prepare(context) == null }.getOrDefault(false)
+        if (allowed) connect(id) else permissionExplanation = id
     }
     fun useProfile(id: String) {
         model.select(id)
         // While the VPN is on, selecting switches it; otherwise connect the new profile.
         if (tunnel.profileId == null) {
-            if (explainedPermission) connect(id) else permissionExplanation = id
+            ask(id)
+        }
+    }
+    val asked by connectAsked.collectAsStateWithLifecycle()
+    LaunchedEffect(asked, library) {
+        val saved = library
+        if (asked && saved != null) {
+            connectAsked.value = false
+            val profile = saved.active
+            if (profile != null && tunnel.profileId == null) {
+                page = Page.Home
+                ask(profile.id)
+            }
         }
     }
     fun tryProfile(id: String) {
@@ -241,6 +278,8 @@ internal fun TunnelScreen(
                 }
             }
         },
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
+        bottomBar = { if (appChoice.reconnect && tunnel.profileId != null) ReconnectBar(reconnect) },
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
@@ -256,18 +295,23 @@ internal fun TunnelScreen(
                 } }
                 if (work.refreshed) item { Signal(stringResource(R.string.refreshed), "✓", LocalSignals.current.verified) }
                 val data = library
-                if (data == null && page != Page.Settings) {
+                if (data == null && page != Page.Settings && page != Page.Apps) {
                     if (work.issue == null) item { Text(stringResource(R.string.loading)) }
                 } else when (page) {
-                    Page.Home -> if (data != null) item {
-                        Home(data, tunnel, presentation, work.working,
-                            connect = { id -> if (explainedPermission) connect(id) else permissionExplanation = id },
-                            disconnect = { stopping = true; disconnect() }, retry = retry,
-                            tryProfile = ::tryProfile,
-                            findBest = { page = Page.Best; model.findBest() },
-                            enterCode = { model.dismiss(); paste = true }, scan = { qr = true }, resume = model::retrySetup,
-                            showProfiles = { page = Page.Profiles },
-                            whereCode = { codeHelp = true }, help = ::showHelp)
+                    Page.Home -> if (data != null) {
+                        item {
+                            Home(data, tunnel, presentation, work.working,
+                                connect = ::ask,
+                                disconnect = { stopping = true; disconnect() }, retry = retry,
+                                tryProfile = ::tryProfile,
+                                findBest = { page = Page.Best; model.findBest() },
+                                enterCode = { model.dismiss(); paste = true }, scan = { qr = true }, resume = model::retrySetup,
+                                showProfiles = { page = Page.Profiles },
+                                whereCode = { codeHelp = true }, help = ::showHelp)
+                        }
+                        release?.takeIf { releaseCheck && it.version != closedRelease }?.let {
+                            item { ReleaseNote(it) { model.releases.close(it) } }
+                        }
                     }
                     Page.Profiles -> if (data != null) {
                         item { Text(stringResource(if (tunnel.profileId == null) R.string.profile_help else R.string.profile_switch_live)) }
@@ -336,9 +380,22 @@ internal fun TunnelScreen(
                             }
                         }
                     }
+                    Page.Apps -> {
+                        item { AppsIntro(appQuery, tunnel.profileId != null && TunnelRuntime.lockdown == true) { appQuery = it } }
+                        val found = apps?.matching(appQuery)
+                        if (found.isNullOrEmpty()) item {
+                            Text(stringResource(if (found == null) R.string.loading else R.string.apps_direct_empty))
+                        }
+                        items(found.orEmpty(), key = { it.name }) { app ->
+                            AppRow(app, app.uid in appChoice.uids) { model.chooseApp(app, it) }
+                        }
+                    }
                     Page.Settings -> item {
-                        Settings(theme, setTheme, language, setLanguage, ipv4Only, setIpv4Only, help = ::showHelp,
-                            manageAccess = { page = Page.Access }, subscriptions = library?.subscriptions.orEmpty())
+                        Settings(theme, setTheme, language, setLanguage, ipv4Only, setIpv4Only, appChoice.count,
+                            chooseApps = { page = Page.Apps }, help = ::showHelp,
+                            manageAccess = { page = Page.Access },
+                            releaseCheck = releaseCheck, setReleaseCheck = model.releases::enable, release = release,
+                            subscriptions = library?.subscriptions.orEmpty())
                     }
                 }
             }
@@ -689,8 +746,10 @@ private fun PreviewDialog(preview: ImportPreview, close: () -> Unit, save: () ->
 private fun Settings(
     theme: String, setTheme: (String) -> Unit, language: String, setLanguage: (String) -> Unit,
     ipv4Only: Boolean, setIpv4Only: (Boolean) -> Unit,
+    directApps: Int, chooseApps: () -> Unit,
     help: () -> Unit,
     manageAccess: () -> Unit,
+    releaseCheck: Boolean, setReleaseCheck: (Boolean) -> Unit, release: Release?,
     subscriptions: List<Subscription>,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -724,10 +783,29 @@ private fun Settings(
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Panel {
+            SectionTitle(R.string.apps_direct)
+            Text(if (directApps == 0) stringResource(R.string.apps_direct_none) else stringResource(R.string.apps_direct_count, directApps))
+            OutlinedButton(onClick = chooseApps, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.apps_direct_choose))
+            }
+        }
+        Panel {
             SectionTitle(R.string.about)
             val core = remember { Androidbridge.coreVersion() }
             Text(stringResource(R.string.version_app, BuildConfig.VERSION_NAME))
             Text(stringResource(R.string.version_core, core), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (releaseCheck) release?.let {
+                val open = openPage()
+                Text(stringResource(R.string.release_title, it.version.toString()))
+                TextButton(onClick = { open(it.page) }) { Text(stringResource(R.string.release_page)) }
+            }
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(releaseCheck, role = Role.Switch, onValueChange = setReleaseCheck),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.release_check), Modifier.weight(1f))
+                Switch(checked = releaseCheck, onCheckedChange = null)
+            }
+            Text(stringResource(R.string.release_check_hint), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = help) { Text(stringResource(R.string.help_title)) }
         }
         Panel {
@@ -742,7 +820,7 @@ private fun Settings(
 @Composable
 private fun AccessSummary(source: Subscription, now: Long) {
     val access = source.access ?: return
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val tokens = LocalTokens.current
     accessNotice(access, now)?.takeIf { it.serious }?.let { AccessLine(it); return }
     access.expiresAt?.let {

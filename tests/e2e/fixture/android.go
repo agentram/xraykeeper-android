@@ -14,6 +14,8 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"html"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
@@ -69,7 +71,21 @@ func androidFixture(ctx context.Context, dir string) error {
 		return err
 	}
 	defer hits.Close()
+	releases, err := root.OpenFile("release-requests", os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	defer releases.Close()
 	website := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if version, ok := strings.CutPrefix(r.URL.Path, "/releases/"); ok {
+			serveRelease(w, r, version, releases)
+			return
+		}
+		if r.Host == "github.com" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = fmt.Fprintf(w, "<!doctype html><html lang=en><meta name=viewport content='width=device-width'><title>Release</title><p>Opened %s</p></html>", html.EscapeString(r.URL.Path))
+			return
+		}
 		if r.Host == "www.gstatic.com" && r.URL.Path == "/xraykeeper-egress-test" {
 			host, _, err := net.SplitHostPort(r.RemoteAddr)
 			if err != nil {
@@ -180,7 +196,7 @@ func androidFixture(ctx context.Context, dir string) error {
 		"routing": map[string]any{"rules": []any{
 			map[string]any{"type": "field", "network": "tcp", "ip": []string{fixtureIP}, "port": "443", "outboundTag": "https"},
 			// The client sniffs TLS server names, so the check arrives by name as on a real server.
-			map[string]any{"type": "field", "network": "tcp", "domain": []string{"full:www.gstatic.com"}, "port": "443", "outboundTag": "https"},
+			map[string]any{"type": "field", "network": "tcp", "domain": []string{"full:www.gstatic.com", "full:github.com"}, "port": "443", "outboundTag": "https"},
 			map[string]any{"type": "field", "network": "udp", "ip": []string{"1.1.1.1"}, "port": "53", "outboundTag": "dns"},
 		}},
 	})
@@ -235,6 +251,29 @@ func androidFixture(ctx context.Context, dir string) error {
 	return nil
 }
 
+// serveRelease answers as the releases API of GitHub and notes the source address and the headers of the request.
+func serveRelease(w http.ResponseWriter, r *http.Request, version string, log io.Writer) {
+	source, _, _ := net.SplitHostPort(r.RemoteAddr)
+	assets := []map[string]string{}
+	for _, name := range []string{"SHA256SUMS.txt", "xraykeeper-tunnel-android-arm64-v8a.apk",
+		"xraykeeper-tunnel-android-x86_64.apk", "xraykeeper-tunnel-android.apk"} {
+		assets = append(assets, map[string]string{"name": name, "state": "uploaded"})
+	}
+	line, err := json.Marshal(map[string]any{"version": version, "source": source, "headers": r.Header})
+	if err == nil {
+		_, err = log.Write(append(line, '\n'))
+	}
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"tag_name": version, "draft": false, "prerelease": false, "assets": assets,
+		"body": "This is the **test release** " + version + ".\n\n## Install\n\nNothing to install.\n",
+	})
+}
+
 func redirect(tag, address string) map[string]any {
 	host, _, _ := net.SplitHostPort(address)
 	return map[string]any{
@@ -271,7 +310,7 @@ func serveDNS(socket net.PacketConn) {
 		}
 		q := req.Questions[0]
 		resp := dnsmessage.Message{Header: dnsmessage.Header{ID: req.ID, Response: true, RecursionAvailable: true}, Questions: req.Questions}
-		if !strings.EqualFold(q.Name.String(), "www.gstatic.com.") {
+		if !strings.EqualFold(q.Name.String(), "www.gstatic.com.") && !strings.EqualFold(q.Name.String(), "github.com.") {
 			resp.RCode = dnsmessage.RCodeNameError
 		} else if q.Type == dnsmessage.TypeA {
 			resp.Answers = []dnsmessage.Resource{{Header: dnsmessage.ResourceHeader{Name: q.Name, Class: dnsmessage.ClassINET},
@@ -301,8 +340,8 @@ func certificates(root *os.Root) (tls.Certificate, error) {
 		return tls.Certificate{}, err
 	}
 	leaf := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: fixtureSNI},
-		NotBefore: ca.NotBefore, NotAfter: ca.NotAfter, DNSNames: []string{fixtureSNI, "www.gstatic.com"},
-		IPAddresses: []net.IP{net.ParseIP(mobileHost), net.ParseIP("127.0.0.1")},
+		NotBefore: ca.NotBefore, NotAfter: ca.NotAfter, DNSNames: []string{fixtureSNI, "www.gstatic.com", "github.com"},
+		IPAddresses: []net.IP{net.ParseIP(mobileHost), net.ParseIP("127.0.0.1"), net.ParseIP(fixtureIP)},
 		KeyUsage:    x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
 	der, err := x509.CreateCertificate(rand.Reader, leaf, ca, key.Public(), caKey)
 	if err != nil {

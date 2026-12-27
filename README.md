@@ -31,7 +31,7 @@
 > [!TIP]
 > **Got a QR code and want to connect today?** [Install XrayKeeper Tunnel](#install-the-app) and scan the code. A link that starts with `vless://` also works in other VPN apps that support VLESS: see the [client guide](https://github.com/agentram/xraykeeper/blob/main/docs/clients.md#en-section-5).
 
-Version **0.7.0**. [Install the app](#install-the-app) · [Connect](#connect) · [User guide](docs/guide.md) · [All documentation](docs/README.md)
+Version **0.8.0**. [Install the app](#install-the-app) · [Connect](#connect) · [User guide](docs/guide.md) · [All documentation](docs/README.md)
 
 ## What you need
 
@@ -59,8 +59,11 @@ It does not connect? The app says why and offers the next profile. See [troubles
 - **Tells the truth about the connection.** It opens a test page through the VPN and shows when sites do not open.
 - **Shows where you connect:** the country flag and the name of the server.
 - **Keeps your access up to date.** With a subscription, new servers appear by themselves, and you see the end date and the traffic that is left.
+- **Lets apps go without the VPN.** Choose the ones that do not work through it. By default there are none.
+- **Turns on from Quick Settings** with one tap.
 - **Offers another way** when a network blocks one profile. You decide; it never switches by itself.
 - **Helps to find a problem.** **Something not working?** makes a report without keys or server addresses. You choose whom to send it to.
+- **Tells you about a new version,** and installs nothing by itself. [Obtainium](docs/guide.md#follow-the-releases-with-obtainium) can follow the releases too.
 - **No account, ads or analytics.** See [privacy](docs/privacy.md).
 
 The app is in English, Russian and Chinese, with a dark and a light theme.

@@ -15,6 +15,7 @@ from run import ROOT, PRIVATE, background, check, command, port, until
 NAMESPACE = "io.github.agentram.xraykeeper.tunnel"
 PACKAGE = NAMESPACE + ".dev"
 ACTIVITY = f"{PACKAGE}/{NAMESPACE}.MainActivity"
+TILE = f"{PACKAGE}/{NAMESPACE}.TunnelTile"
 # The system share sheet, by the window that has focus.
 SHARE_SHEET = re.compile(r"ChooserActivity|ResolverActivity")
 # A slow emulator can put "System UI isn't responding" over the app.
@@ -37,7 +38,10 @@ class Emulator:
                                     capture_output=capture, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             raise AssertionError(f"ADB {args[0]} timed out") from None
-        check(result.returncode == 0, f"ADB {args[0]} failed")
+        # Only the test client writes such a line; other output can hold private values.
+        reason = re.search(r"^failed: [a-z ]+$", result.stdout or "", re.M)
+        check(result.returncode == 0,
+              f"ADB {args[0]} failed with exit code {result.returncode}{', ' + reason[0] if reason else ''}")
         return result.stdout or ""
 
     def shell(self, *args, timeout=25):
@@ -256,9 +260,95 @@ class Emulator:
         self.run("push", probe, "/data/local/tmp/xraykeeper-egress")
         self.run("push", directory / "root.pem", "/data/local/tmp/xraykeeper-egress-ca.pem")
         self.shell("chmod", "755", "/data/local/tmp/xraykeeper-egress")
+        # The probe also runs as another app, and `push` keeps the private mode of the file.
+        self.shell("chmod", "644", "/data/local/tmp/xraykeeper-egress-ca.pem")
 
-    def egress(self, address):
-        return self.shell("su", "shell", "/data/local/tmp/xraykeeper-egress", address).strip()
+    def egress(self, address, user="shell"):
+        """What the website sees. Android routes by user ID, so an app is tested by running the client as its user."""
+        return self.shell("su", user, "/data/local/tmp/xraykeeper-egress", address).strip()
+
+    def reaches(self, address, user):
+        try:
+            return self.egress(address, user)
+        except AssertionError:
+            return ""
+
+    def browser(self):
+        """The package and the user ID of the app that opens websites."""
+        found = self.shell("cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.VIEW",
+                           "-c", "android.intent.category.BROWSABLE", "-d", "https://www.gstatic.com/").split()
+        package = found[-1].split("/")[0] if found else ""
+        user = re.search(rf"^package:{re.escape(package)} uid:(\d+)$", self.shell("pm", "list", "packages", "-U"), re.M)
+        check(package and user, "The emulator has no browser to take out of the VPN")
+        return package, user.group(1)
+
+    def home(self):
+        """Leave the app and wait until it is really behind: a tap sent earlier could still reach it in front."""
+        self.shell("input", "keyevent", "KEYCODE_HOME")
+
+        def left():
+            window = self.focused_window()
+            return window and "=null" not in window and PACKAGE not in window
+        until(left, "Android shows its home screen")
+
+    def open_tile(self, text):
+        """Open Quick Settings and return the tile when it shows [text]. A notification with the same text does not count."""
+        def shown():
+            tiles = []
+            for node in self.screen():
+                words = {word for part in node.iter("node") for word in (part.get("text"), part.get("content-desc")) if word}
+                if node.get("clickable") == "true" and any(re.match(r"XrayKeeper(?! Tunnel)", word) for word in words):
+                    tiles.append((sorted(words), node.attrib))
+            # The panel around the tile can be clickable too, so take the smallest match.
+            seen[:], attrs = min(tiles, key=lambda tile: len(tile[0]), default=([], None))
+            return attrs if any(text in word for word in seen) else None
+
+        seen = []
+        self.shell("cmd", "statusbar", "expand-settings")
+        time.sleep(1)
+        try:
+            return until(shown, f"The tile shows {text!r}", 30)
+        except AssertionError as failure:
+            raise AssertionError(f"{failure}; the tile has {seen}") from None
+
+    def close_panel(self):
+        self.shell("cmd", "statusbar", "collapse")
+        time.sleep(1)
+
+    def tile_shows(self, text):
+        self.open_tile(text)
+        self.capture("tile")
+        self.close_panel()
+
+    def tap_tile(self, text):
+        """Tap the tile in the open panel, as a person does. Android connects to a tile only while the panel is
+        open, so `cmd statusbar click-tile` with a closed panel can be lost."""
+        self.tap_node(self.open_tile(text))
+
+    def save_failure(self):
+        """Keep the picture and the controls of a failed journey next to the other screenshots, without private values."""
+        directory = os.environ.get("XRAYKEEPER_E2E_SCREENSHOTS")
+        if not directory:
+            return
+        try:
+            print(f"Window at failure: {self.focused_window()}", flush=True)
+            nodes = next((found for found in (self.screen() for _ in range(3)) if found), [])
+            private = False
+            for node in nodes:
+                for key, value in node.attrib.items():
+                    if PRIVATE.search(value):
+                        node.set(key, "<private>")
+                        private = True
+            Path(directory).mkdir(exist_ok=True, parents=True)
+            if nodes:
+                ET.ElementTree(nodes[0]).write(Path(directory) / "android-failure.xml", encoding="utf-8")
+            # A picture cannot be cleaned, so there is none when a private value is, or can be, on screen.
+            if nodes and not private:
+                self.capture("failure")
+            else:
+                print("No picture of the failure: private values are on screen or it cannot be read", flush=True)
+        except Exception as error:  # The journey's own error is the one to report.
+            print(f"The failure could not be saved: {type(error).__name__}", flush=True)
 
     def check_browser(self):
         self.shell("am", "start", "-a", "android.intent.action.VIEW",
@@ -316,9 +406,11 @@ def android(lab):
                 emulator.run("install", "-g", apk)
                 emulator.shell("pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
                 emulator.launch()
+                tile_without_access(emulator)
                 access_link(emulator, origin)
                 onboarding(emulator, code)
                 tunnels(emulator, directory)
+                new_version(emulator, directory)
                 replay_and_qr(emulator, code, qr)
                 saved_fixture = json.loads((directory / "bundles" / f"{bundle_id}.json").read_text())
                 lab.cli("subscription", "revoke", "--bundle-dir", directory / "bundles", "--id", bundle_id)
@@ -340,6 +432,7 @@ def android(lab):
                     managed_subscription(lab, emulator, directory, origin, saved_fixture)
         except Exception:
             print(f"Screen at failure: {emulator.describe()}", flush=True)
+            emulator.save_failure()
             raise
         finally:
             emulator.shell("am", "force-stop", PACKAGE)
@@ -402,6 +495,212 @@ def access_link(emulator, origin):
     print("PASS access link names its server and waits for a confirmation", flush=True)
 
 
+def apps_without_vpn(emulator, direct, via_tunnel):
+    """A chosen app reaches the internet directly after a reconnect, and all others stay in the VPN."""
+    package, user = emulator.browser()
+    labels = set()
+
+    def switch(on):
+        emulator.tap("Settings")
+        emulator.tap_scrolled("Choose apps")
+        emulator.tap("Search apps")
+        emulator.shell("input", "text", package)
+        row = emulator.find("app:" + package)
+        check(row.get("checked") == ("false" if on else "true"), "The list shows a wrong state of the app")
+        for node in emulator.screen():
+            if node.get("resource-id") == "app:" + package:
+                labels.update(part.get("text") for part in node.iter("node") if part.get("text"))
+        emulator.tap_node(row)
+        until(lambda: emulator.find("app:" + package).get("checked") == ("true" if on else "false"), "The app is switched")
+        emulator.find("The VPN still uses the old list of apps. Reconnect to apply your change.")
+
+    def leave(count):
+        emulator.tap("Back")
+        emulator.reveal(count)
+        emulator.tap("Back")
+        emulator.find("VPN is on", 60)
+
+    # Android closes the network for an app that is not in use, with or without a VPN, and nobody uses this one now.
+    state = emulator.shell("sh", "-c", f"cmd connectivity get-background-networking-enabled-for-uid {user} || true").strip()
+    print("Network of the unused app:", state[-80:], flush=True)
+    emulator.shell("cmd", "deviceidle", "whitelist", "+" + package)
+    check(emulator.egress(via_tunnel, user) == "::1", "The app did not use the VPN before the change")
+    switch(True)
+    emulator.capture("apps-without-vpn")
+    check(emulator.egress(via_tunnel, user) == "::1", "The change was applied without a reconnect")
+    emulator.tap("Reconnect")
+    until(lambda: emulator.reaches(direct, user) == "127.0.0.1", "The chosen app goes directly", 60)
+    leave("Apps chosen: 1")
+
+    def only_the_chosen_app_is_direct():
+        check(emulator.reaches(direct, user) == "127.0.0.1", "The chosen app does not go directly")
+        check(emulator.reaches(via_tunnel, user) == "", "The chosen app still uses the VPN")
+        check(emulator.egress(via_tunnel) == "::1", "Another app left the VPN")
+
+    only_the_chosen_app_is_direct()
+    emulator.shell("am", "force-stop", PACKAGE)
+    until(lambda: emulator.vpn() is None, "Stopping the app ends the VPN")
+    emulator.launch()
+    # The permission is there, so one tap connects without the explanation.
+    emulator.tap("Connect")
+    emulator.find("VPN is on", 60)
+    only_the_chosen_app_is_direct()
+    print("PASS the choice of apps survives a stop of the app", flush=True)
+
+    def check_report(report):
+        check(json.loads(report).get("tunnel", {}).get("excludedApps") == 1, "The report lacks the number of chosen apps")
+        check(labels, "The list shows no name of the app")
+        check(not any(name in report for name in {package, *labels}), "The report names a chosen app")
+
+    emulator.tap_scrolled("Something not working?")
+    emulator.tap("Share report")
+    folder = "cache/connection-reports"
+    files = until(lambda: report_files(emulator, folder), "Exported JSON report")
+    check_report(emulator.shell("run-as", PACKAGE, "cat", f"{folder}/{files[0]}"))
+    emulator.tap_node(emulator.leave_share_sheet("Close"))
+    emulator.shell("run-as", PACKAGE, "rm", "-r", folder)
+    check_report(collect_report(emulator))
+    emulator.top()
+
+    switch(False)
+    check(emulator.reaches(via_tunnel, user) == "", "The change was applied without a reconnect")
+    emulator.tap("Reconnect")
+    until(lambda: emulator.reaches(via_tunnel, user) == "::1", "The app is back in the VPN", 60)
+    leave("No apps chosen.")
+    print("PASS a chosen app goes directly after a reconnect, the others stay in the VPN", flush=True)
+
+
+def tile_without_access(emulator):
+    emulator.find("Add subscription")
+    emulator.shell("cmd", "statusbar", "add-tile", TILE)
+    emulator.home()
+    emulator.tap_tile("Open the app")
+    emulator.find("Add subscription")
+    print("PASS the tile opens the app when no access is saved", flush=True)
+
+
+def tile(emulator):
+    """The tile turns the VPN on and off. On a locked phone only turning it off needs the PIN."""
+    pin = "1357"
+
+    def lock():
+        emulator.shell("input", "keyevent", "KEYCODE_SLEEP")
+        time.sleep(2)
+        emulator.shell("input", "keyevent", "KEYCODE_WAKEUP")
+        time.sleep(1)
+
+    emulator.home()
+    emulator.tap_tile("VPN is off")
+    until(emulator.vpn, "The tile turns the VPN on", 40)
+    emulator.tile_shows("VPN is on")
+    emulator.tap_tile("VPN is on")
+    until(lambda: emulator.vpn() is None, "The tile turns the VPN off")
+    emulator.tile_shows("VPN is off")
+    emulator.shell("locksettings", "set-pin", pin)
+    try:
+        lock()
+        emulator.tap_tile("VPN is off")
+        until(emulator.vpn, "The tile turns the VPN on from the lock screen", 40)
+        emulator.tap_tile("VPN is on")
+        time.sleep(3)
+        check(emulator.vpn() is not None, "A locked phone turned the VPN off without the PIN")
+        emulator.shell("input", "text", pin)
+        emulator.shell("input", "keyevent", "KEYCODE_ENTER")
+        until(lambda: emulator.vpn() is None, "The VPN turns off after the PIN")
+    finally:
+        emulator.shell("locksettings", "clear", "--old", pin)
+        emulator.shell("input", "keyevent", "KEYCODE_WAKEUP")
+        emulator.shell("wm", "dismiss-keyguard")
+        emulator.close_panel()
+    emulator.launch()
+    emulator.find("VPN is off")
+    print("PASS the tile turns the VPN on and off and keeps it on without the PIN", flush=True)
+
+
+def new_version(emulator, directory):
+    """The app asks for the latest release once a day and only shows a note. The fixture answers, never GitHub."""
+    log = directory / "release-requests"
+    direct = f"https://10.0.2.2:{(directory / 'direct-https').read_text()}/releases/"
+    # Only the VPN leads to this address.
+    via_tunnel = "https://192.0.2.88/releases/"
+
+    def requests():
+        return [json.loads(line) for line in log.read_text().splitlines()]
+
+    def in_app(script):
+        emulator.shell("run-as", PACKAGE, "sh", "-c", script)
+
+    def restart(address=None, next_day=False):
+        # Android writes the settings of an app a moment after the change.
+        time.sleep(1)
+        emulator.shell("am", "force-stop", PACKAGE)
+        if address:
+            in_app(f"""echo '<map><string name="releases">{address}</string></map>' > shared_prefs/test.xml""")
+        if next_day:
+            in_app("sed -i '/releases_asked_at/d' shared_prefs/settings.xml")
+        emulator.launch()
+
+    def connect():
+        emulator.tap("Connect")
+        emulator.find("VPN is on", 60)
+
+    def shows(text):
+        return any(text in node.get("text", "") for node in emulator.screen())
+
+    check(not requests(), "The app asked for a release before the test")
+    restart(direct + "90.0.0")
+    until(requests, "The app asks for the latest release without the VPN", 60)
+    emulator.reveal("Version 90.0.0 is out")
+    emulator.reveal("This is the test release 90.0.0.")
+    emulator.reveal("Close")
+    emulator.capture("new-version")
+    first = requests()[0]
+    check(first["source"] == "127.0.0.1", "The request without the VPN came another way")
+    check(first["headers"].get("User-Agent") == ["XrayKeeper-Tunnel"] and
+          set(first["headers"]) <= {"User-Agent", "Accept", "Accept-Encoding"}, "The request says more than it has to")
+    emulator.tap("Close")
+    restart(via_tunnel + "90.0.1")
+    connect()
+    time.sleep(5)
+    emulator.tap("Disconnect")
+    emulator.find("VPN is off")
+    emulator.reveal("Something not working?")
+    check(not shows("is out"), "A closed note came back")
+    check(len(requests()) == 1, "The app asked twice on one day")
+    print("PASS a new version is a quiet note after one request a day, and a closed note stays closed", flush=True)
+
+    restart(next_day=True)
+    connect()
+    until(lambda: len(requests()) == 2, "The app asks again on the next day", 30)
+    check(requests()[1]["source"] == "::1", "The request did not use the VPN")
+    emulator.reveal("Version 90.0.1 is out")
+    emulator.tap_scrolled("Download")
+    path = "/agentram/xraykeeper-android/releases/download/90.0.1/xraykeeper-tunnel-android.apk"
+    until(lambda: any("Opened " + path in (node.get("text"), node.get("content-desc")) for node in emulator.screen()),
+          "The browser opens the file of the installed kind", 60)
+    # The browser opened on top of the app, in the same task.
+    emulator.shell("am", "force-stop", "org.chromium.webview_shell")
+    emulator.launch()
+
+    emulator.top()
+    emulator.tap("Settings")
+    emulator.tap_scrolled("Tell me about new versions")
+    emulator.tap("Back")
+    emulator.reveal("Something not working?")
+    check(not shows("is out"), "The note stays although the checks are turned off")
+    restart(next_day=True)
+    connect()
+    time.sleep(5)
+    check(len(requests()) == 2, "The app asked although the checks are turned off")
+    emulator.tap("Disconnect")
+    emulator.find("VPN is off")
+    emulator.shell("am", "force-stop", PACKAGE)
+    in_app("rm shared_prefs/test.xml")
+    emulator.launch()
+    emulator.find("VPN is off")
+    print("PASS a new version is found through the VPN, opens the right file and can be turned off", flush=True)
+
+
 def best_connection(emulator, directory):
     """The check runs beside the VPN or without it, and only a tap changes the connection."""
     def search():
@@ -445,6 +744,12 @@ def onboarding(emulator, code):
     emulator.enter(code)
     emulator.find("Primary")
     emulator.capture("home")
+    emulator.home()
+    emulator.tap_tile("VPN is off")
+    # The tile cannot show the prompt of Android, so the app explains it first.
+    emulator.find("Allow VPN on this phone")
+    check(emulator.vpn() is None, "The tile connected without the VPN permission")
+    emulator.tap("Cancel")
     emulator.tap("Connect")
     emulator.find("Allow VPN on this phone")
     emulator.tap("Continue")
@@ -473,6 +778,7 @@ def tunnels(emulator, directory):
     ip_mode(emulator, "IPv4 compatibility", ipv6=False)
     ip_mode(emulator, "IPv4 and IPv6", ipv6=True)
     check(emulator.egress(via_tunnel) == "::1", "External HTTPS client did not use REALITY egress after IP mode changes")
+    apps_without_vpn(emulator, direct, via_tunnel)
     first = emulator.vpn()
 
     before = hits.stat().st_size
@@ -531,6 +837,7 @@ def tunnels(emulator, directory):
     check(emulator.egress(direct) == baseline, "Disconnect did not restore direct egress")
     print("PASS independent HTTPS client egress changes through REALITY/TLS and restores on disconnect", flush=True)
     print("PASS private HTTPS through REALITY and TLS, stable TUN, invalid identity and safe report", flush=True)
+    tile(emulator)
 
 
 def report_files(emulator, folder):
@@ -540,15 +847,12 @@ def report_files(emulator, folder):
         return []
 
 
-def diagnostic_report(emulator):
-    """Collect the one-button report while a page is opened, as a user would."""
+def collect_report(emulator, visit=lambda: None):
+    """Collect and share the one-minute report; [visit] runs during the recording. Returns the text of the file."""
     emulator.tap_scrolled("Something not working?")
     emulator.tap("Collect diagnostic report")
     emulator.find("Finish now", 60)
-    emulator.shell("am", "start", "-a", "android.intent.action.VIEW",
-                   "-d", "https://www.gstatic.com/xraykeeper-egress-test?browser=1")
-    emulator.find("Website opened through XrayKeeper Tunnel")
-    emulator.launch()
+    visit()
     emulator.tap("Finish now")
     emulator.tap("Share diagnostic report", 60)
     until(lambda: "ChooserActivity" in emulator.shell("dumpsys", "activity", "activities"),
@@ -558,6 +862,20 @@ def diagnostic_report(emulator):
     check(len(files) == 1 and re.fullmatch(r"xraykeeper-tunnel-[A-Za-z0-9-]+\.json", files[0]),
           "Expected one exported diagnostic report")
     report = emulator.shell("run-as", PACKAGE, "cat", f"{folder}/{files[0]}")
+    emulator.tap_node(emulator.leave_share_sheet("Close"))
+    emulator.shell("run-as", PACKAGE, "rm", "-r", folder)
+    return report
+
+
+def diagnostic_report(emulator):
+    """Collect the one-button report while a page is opened, as a user would."""
+    def visit():
+        emulator.shell("am", "start", "-a", "android.intent.action.VIEW",
+                       "-d", "https://www.gstatic.com/xraykeeper-egress-test?browser=1")
+        emulator.find("Website opened through XrayKeeper Tunnel")
+        emulator.launch()
+
+    report = collect_report(emulator, visit)
     decoded = json.loads(report)
     hosts = {(h.get("host"), h.get("port")) for h in decoded.get("sites", {}).get("hosts", [])}
     sessions = decoded.get("engine", {}).get("sessions", [])
@@ -568,14 +886,13 @@ def diagnostic_report(emulator):
           "Diagnostic report lacks a passed check through the VPN")
     check(sessions and sessions[-1].get("bytesDown", 0) > 0 and decoded["profiles"]["selected"],
           "Diagnostic report lacks engine traffic or the selected profile")
+    check(decoded.get("tunnel", {}).get("excludedApps") == 0, "Diagnostic report counts apps that nobody chose")
     check(not PRIVATE.search(report) and not re.search(r'https?://|mobile\.fixture\.test', report),
           "Diagnostic report leaked credentials or profile addresses")
     directory = os.environ.get("XRAYKEEPER_E2E_REPORTS")
     if directory:
         Path(directory).mkdir(exist_ok=True, parents=True)
         (Path(directory) / "android-diagnostic-report.json").write_text(json.dumps(decoded, indent=2) + "\n")
-    emulator.tap_node(emulator.leave_share_sheet("Close"))
-    emulator.shell("run-as", PACKAGE, "rm", "-r", folder)
     print("PASS one-button diagnostic report records opened sites without access data", flush=True)
 
 

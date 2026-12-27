@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
@@ -59,6 +60,9 @@ internal object TunnelRuntime {
     val reports = ConnectionHistory()
     private val mutableRoute = MutableStateFlow<DiagnosticRoute?>(null)
     val diagnosticRoute = mutableRoute.asStateFlow()
+    private val mutableDirectApps = MutableStateFlow<Map<String, Int>?>(null)
+    /** The apps that the running VPN leaves out, with their user IDs; null without a VPN. */
+    val directApps = mutableDirectApps.asStateFlow()
     private var engineRun = 0
     // Read by the report on another thread; written by the service and import flows.
     @Volatile var alwaysOn: Boolean? = null
@@ -68,6 +72,8 @@ internal object TunnelRuntime {
     @Volatile var importRejected: List<RejectedProfile> = emptyList()
 
     fun nextEngineRun(): Int = ++engineRun
+
+    fun setDirectApps(apps: Map<String, Int>?) { mutableDirectApps.value = apps }
 
     fun setDiagnosticRoute(route: DiagnosticRoute?) { mutableRoute.value = route }
 
@@ -204,8 +210,6 @@ class TunnelService : VpnService() {
         verifiedProfile = null
         status(Phase.Connecting)
         tun = establishTun()
-        TunnelRuntime.alwaysOn = isAlwaysOn
-        TunnelRuntime.lockdown = isLockdownEnabled
         cm.registerNetworkCallback(
             NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
@@ -217,6 +221,9 @@ class TunnelService : VpnService() {
 
     /** Builds the VPN interface for the current IP mode; replaces an existing one. */
     private fun establishTun(): ParcelFileDescriptor {
+        // The person can change both in the settings of Android while the VPN is on.
+        TunnelRuntime.alwaysOn = isAlwaysOn
+        TunnelRuntime.lockdown = isLockdownEnabled
         val ipv4Only = getSharedPreferences("settings", Context.MODE_PRIVATE)
             .getBoolean(IPV4_ONLY_SETTING, BuildConfig.DEFAULT_IPV4_ONLY)
         val builder = Builder().setSession(getString(R.string.app_name))
@@ -230,6 +237,14 @@ class TunnelService : VpnService() {
         if (!ipv4Only) {
             builder.addAddress("fd6d:9b2a:4f00::1", 126).addRoute("::", 0)
         }
+        val direct = excluded(directApps.installedUids()) { name ->
+            try {
+                builder.addDisallowedApplication(name)
+                true
+            } catch (_: PackageManager.NameNotFoundException) {
+                false
+            }
+        }
         val device = builder.establish() ?: run {
             TunnelRuntime.record("tun_failed", ReportDetail(ReportStage.Tun))
             throw TunnelIssue("tun_failed")
@@ -241,11 +256,12 @@ class TunnelService : VpnService() {
             throw TunnelIssue("tun_failed")
         }
         interfaceName = name
+        TunnelRuntime.setDirectApps(direct)
         TunnelRuntime.record(detail = ReportDetail(ReportStage.Tun))
         return device
     }
 
-    /** Applies a changed IP mode to a running VPN. */
+    /** Applies a changed IP mode or list of apps to a running VPN. */
     private suspend fun reconfigure() {
         if (active == null) return
         stopEngine()
@@ -547,6 +563,7 @@ class TunnelService : VpnService() {
         runCatching { tun?.close() }
         tun = null
         active = null
+        TunnelRuntime.setDirectApps(null)
         networks.clear()
         selectedNetwork = null
         TunnelRuntime.carrier = null
@@ -581,12 +598,15 @@ class TunnelService : VpnService() {
     private fun notification(label: Int): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, TunnelService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CHANNEL)
+        val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_vpn_notification)
             .setContentTitle(getString(R.string.app_name)).setContentText(getString(label))
             .setContentIntent(open).setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true)
-            .addAction(Notification.Action.Builder(null, getString(R.string.disconnect), stop).build())
-            .build()
+        // Whoever holds a locked phone must not turn the protection off. Before Android 12 a button cannot
+        // ask to unlock the phone, so there a tap on the notification opens the app instead.
+        if (Build.VERSION.SDK_INT >= 31) builder.addAction(Notification.Action.Builder(null, getString(R.string.disconnect), stop)
+            .setAuthenticationRequired(true).build())
+        return builder.build()
     }
 
     override fun onRevoke() { commands.trySend(Command.Stop("permission_revoked")) }

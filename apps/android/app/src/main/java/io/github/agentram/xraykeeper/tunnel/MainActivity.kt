@@ -22,8 +22,10 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.zxing.client.android.Intents
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -75,6 +77,7 @@ class MainActivity : AppCompatActivity() {
         val settings = getSharedPreferences("settings", Context.MODE_PRIVATE)
         theme = settings.getString("theme", DEFAULT_THEME) ?: DEFAULT_THEME
         ipv4Only = settings.getBoolean(IPV4_ONLY_SETTING, BuildConfig.DEFAULT_IPV4_ONLY)
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.followReleases() } }
         enableEdgeToEdge()
         setContent {
             TunnelTheme(theme) {
@@ -96,6 +99,7 @@ class MainActivity : AppCompatActivity() {
                             TunnelService.reconfigure(this)
                         }
                     },
+                    reconnect = { TunnelService.reconfigure(this) },
                     connect = ::connect,
                     disconnect = { TunnelService.stop(this) },
                     retry = { TunnelService.retry(this) },

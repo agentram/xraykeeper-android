@@ -86,7 +86,7 @@
     <string name="version_app">应用版本 %1$s</string>
     <string name="version_core">Xray %1$s</string>
     <string name="privacy">隐私</string>
-    <string name="privacy_body">连接信息加密保存在手机上。二维码在本机识别。XrayKeeper Tunnel 通过 www.gstatic.com 检查连接。只有您选择分享时才会发送问题报告。</string>
+    <string name="privacy_body">连接信息加密保存在手机上。二维码在本机识别。XrayKeeper Tunnel 通过 www.gstatic.com 检查连接，并向 api.github.com 查询新版本（可以关闭）。只有您选择分享时才会发送问题报告。</string>
     <string name="unverified">网站无法打开</string>
     <string name="profile_help">先选择第一个连接方案。如果无法连接，请尝试另一个。</string>
     <string name="where_code">在哪里获取访问码？</string>
@@ -181,4 +181,23 @@
     <string name="best_not_checked">未检查</string>
     <string name="preview_server">服务器：%1$s</string>
     <string name="best_interrupted">网络或 VPN 发生了变化，检查已停止。请等待连接恢复后重新检查。</string>
+    <string name="apps_direct">不使用 VPN 的应用</string>
+    <string name="apps_direct_body">您选择的应用会绕过 VPN：网站和服务会看到您的真实 IP 地址，VPN 不会保护它们。</string>
+    <string name="apps_direct_none">未选择应用。</string>
+    <string name="apps_direct_count">已选择应用：%1$d</string>
+    <string name="apps_direct_choose">选择应用</string>
+    <string name="apps_direct_search">搜索应用</string>
+    <string name="apps_direct_empty">未找到应用。</string>
+    <string name="apps_direct_reconnect">VPN 仍在使用旧的应用列表。请重新连接以应用更改。</string>
+    <string name="reconnect">重新连接</string>
+    <string name="apps_direct_blocked">Android 目前阻止不经过 VPN 的连接，因此您在此选择的应用无法上网。</string>
+    <string name="tile_open_app">请打开应用</string>
+    <string name="release_title">新版本 %1$s 已发布</string>
+    <string name="release_download">下载</string>
+    <string name="release_page">更新内容</string>
+    <string name="release_how">文件由浏览器下载。打开文件即可更新：Android 会检查它是否来自同一开发者。您的访问权限会保留。</string>
+    <string name="release_updater">此应用由 %1$s 安装。您可以在那里更新。</string>
+    <string name="release_no_browser">没有应用可以打开 %1$s</string>
+    <string name="release_check">提示新版本</string>
+    <string name="release_check_hint">应用打开时，每天最多一次向 GitHub 查询最新版本；VPN 开启时通过 VPN 查询。请求不包含您或手机的任何信息；GitHub 只能看到请求来源的 IP 地址。</string>
 </resources>

@@ -86,7 +86,7 @@
     <string name="version_app">App %1$s</string>
     <string name="version_core">Xray %1$s</string>
     <string name="privacy">Privacy</string>
-    <string name="privacy_body">Access is encrypted on this phone. QR codes are read on the device. XrayKeeper Tunnel checks the connection through www.gstatic.com. Problem reports are shared only when you choose to share them.</string>
+    <string name="privacy_body">Access is encrypted on this phone. QR codes are read on the device. XrayKeeper Tunnel checks the connection through www.gstatic.com and asks api.github.com for a new version, unless you turn that off. Problem reports are shared only when you choose to share them.</string>
     <string name="unverified">Sites do not open</string>
     <string name="profile_help">Start with the first profile. If it will not connect, try another one.</string>
     <string name="where_code">Where do I get a code?</string>
@@ -181,4 +181,23 @@
     <string name="best_not_checked">Not checked</string>
     <string name="preview_server">Server: %1$s</string>
     <string name="best_interrupted">The check stopped because the network or the VPN changed. Wait until the connection is back and check again.</string>
+    <string name="apps_direct">Apps without VPN</string>
+    <string name="apps_direct_body">The apps you choose go around the VPN: sites and services see your real IP address, and the VPN does not protect them.</string>
+    <string name="apps_direct_none">No apps chosen.</string>
+    <string name="apps_direct_count">Apps chosen: %1$d</string>
+    <string name="apps_direct_choose">Choose apps</string>
+    <string name="apps_direct_search">Search apps</string>
+    <string name="apps_direct_empty">No app found.</string>
+    <string name="apps_direct_reconnect">The VPN still uses the old list of apps. Reconnect to apply your change.</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="apps_direct_blocked">Android now blocks connections without VPN, so the apps you choose here have no internet.</string>
+    <string name="tile_open_app">Open the app</string>
+    <string name="release_title">Version %1$s is out</string>
+    <string name="release_download">Download</string>
+    <string name="release_page">What is new</string>
+    <string name="release_how">Your browser downloads the file. Open it to update: Android checks that it comes from the same developer. Your access stays.</string>
+    <string name="release_updater">%1$s installed this app. You can update it there.</string>
+    <string name="release_no_browser">No app can open %1$s</string>
+    <string name="release_check">Tell me about new versions</string>
+    <string name="release_check_hint">At most once a day, while the app is open, it asks GitHub for the latest version, through the VPN when it is on. The request says nothing about you or your phone; GitHub sees only the IP address it comes from.</string>
 </resources>

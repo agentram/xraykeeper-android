@@ -5,8 +5,11 @@
 - [Change the profile](#change-the-profile)
 - [Find the best connection](#find-the-best-connection)
 - [End date and traffic](#end-date-and-traffic)
+- [Apps without VPN](#apps-without-vpn)
+- [Quick Settings tile](#quick-settings-tile)
 - [Manage access](#manage-access)
 - [Settings](#settings)
+- [New versions](#new-versions)
 - [Something not working?](#something-not-working)
 - [Check the APK](#check-the-apk)
 
@@ -34,7 +37,7 @@ Press the large button. The first time, Android asks to allow the VPN. This perm
 | --- | --- |
 | **VPN is on** | A test page opened through the VPN |
 | **Sites do not open** | The VPN is on, but the test page did not open |
-| **Reconnecting…** | The network changed or the connection was lost. Your traffic does not go around the VPN. |
+| **Reconnecting…** | The network changed or the connection was lost. Your traffic does not go around the VPN, except for the [apps you chose](#apps-without-vpn). |
 | **Could not connect** | The VPN is off and your regular internet works |
 
 Connecting takes up to 25 seconds. While the VPN is on, the app repeats the test every minute.
@@ -59,6 +62,27 @@ The check does not turn the VPN on or off and does not change your connection. P
 
 With a subscription, the home screen warns you 7 days before your access ends and when 80% of the traffic is used. To extend access, ask the person who gave it to you. You do not need a new code.
 
+## Apps without VPN
+
+Some apps, often of banks, refuse to work through a VPN. Open **Settings → Choose apps** and turn on the switch of such an app. By default the list is empty: while the VPN is on, all apps use it.
+
+- **A chosen app goes around the VPN.** Sites and services see your real IP address, and the VPN does not protect it. Choose only the apps that need it.
+- **It does not help with every app.** A chosen app can still see that a VPN is on, and may still refuse. Then take it off the list and disconnect the VPN while you use it.
+- **A change needs a reconnect.** If the VPN is on, the app says that the VPN still uses the old list. Press **Reconnect** when it suits you.
+- **The list has the apps with an icon in the launcher.** Android does not show the others, such as system services, without a permission to see everything on the phone. They stay in the VPN, unless they share a user ID with an app that you choose. **Settings** and other apps that are part of Android itself are not in the list and always use the VPN. The apps of a work profile are not in the list either: the VPN of your personal profile does not cover them.
+- **Some apps go together.** Android cannot tell a few apps of the same developer apart, so their switches change at the same time.
+- **If you remove a chosen app** from the phone, it is skipped. If you install it again, it goes around the VPN again after the next connect or **Reconnect**.
+
+XrayKeeper Tunnel does not work as an **Always-on VPN**, so Android does not offer **Block connections without VPN** for it, and the chosen apps keep their internet. Where Android blocks such connections, a chosen app has no internet at all; the page of the apps says so if it happens.
+
+## Quick Settings tile
+
+Swipe down twice from the top of the screen, press the pencil and drag **XrayKeeper** to the tiles. The tile shows if the VPN is on, off or connecting. Tap it to turn the VPN on or off.
+
+- Without a connection to use, or if Android still has to ask for the VPN permission, the tile opens the app.
+- On a locked phone the tile can turn the VPN on. If another VPN app is on, XrayKeeper Tunnel takes its place, because Android allows only one VPN at a time.
+- To turn the VPN off, unlock the phone. This is also true for **Disconnect** in the notification. On Android 10 and 11 the notification has no such button: tap it to open the app.
+
 ## Manage access
 
 Open **Settings → Manage access** to:
@@ -74,7 +98,41 @@ Open **Settings → Manage access** to:
 | **Appearance** | Dark, light or the same as the phone |
 | **Language** | English, Russian, Chinese or the same as the phone |
 | **Connection mode** | Keep **IPv4 and IPv6**. Choose **IPv4 compatibility** if some sites do not open and your server has no IPv6. The VPN reconnects when you change it. |
-| **About** | Versions of the app and of Xray |
+| **Apps without VPN** | [Apps that go around the VPN](#apps-without-vpn) |
+| **About** | Versions of the app and of Xray, and the switch for [new versions](#new-versions) |
+
+## New versions
+
+Once a day, while the app is open, it asks GitHub for the latest version. If there is a newer one, a note appears at the end of the home screen.
+
+1. Press **Download**. Your browser downloads the APK of the kind that you have now.
+2. Open the file and confirm the update. Android may ask to allow installation from your browser.
+
+Your access and settings stay. The app never downloads or installs anything by itself. **Close** hides the note until the next version; **Settings → About** still shows the version and a link to what is new. If a store or an updater installed the app, the note names it: update the app there.
+
+If GitHub does not open in your network, the app says nothing and tries again a day later. Turn the VPN on when you open the app: the check waits up to 30 seconds for it and goes through the VPN. To stop the checks, turn off **Settings → About → Tell me about new versions**.
+
+### Follow the releases with Obtainium
+
+[Obtainium](https://github.com/ImranR98/Obtainium) is a free app that updates other apps from the place where they are published.
+
+1. In Obtainium open **Add app** and enter this address in **App source URL**:
+
+   ```text
+   https://github.com/agentram/xraykeeper-android
+   ```
+
+2. In **Filter links by regex** enter the line for your phone:
+
+   | Phone | Filter |
+   | --- | --- |
+   | Almost every phone of the last years | `arm64-v8a\.apk$` |
+   | Emulator, some Chromebooks | `x86_64\.apk$` |
+   | One larger file for all | `tunnel-android\.apk$` |
+
+3. Press **Add**, then install or update the app there. Your access stays, because the files have the same signature.
+
+You can then turn off the checks of the app itself.
 
 ## Something not working?
 

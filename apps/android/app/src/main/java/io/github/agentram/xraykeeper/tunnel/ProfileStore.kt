@@ -6,6 +6,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -19,9 +20,19 @@ import javax.crypto.spec.GCMParameterSpec
 internal class TunnelApp : Application() {
     internal val profiles by lazy { ProfileStore(this) }
     internal val subscriptionRefresh by lazy { SubscriptionRefresh(this) }
+    internal val directApps by lazy {
+        DirectApps(getSharedPreferences("settings", Context.MODE_PRIVATE), packageName, packageManager::uidOf)
+    }
+    internal val releases by lazy {
+        // A debug build is another app, which no release can update. It asks only the server that a test names.
+        val address = if (BuildConfig.DEBUG) getSharedPreferences("test", Context.MODE_PRIVATE).getString("releases", null) else RELEASES_API
+        Releases(getSharedPreferences("settings", Context.MODE_PRIVATE), Version.of(BuildConfig.VERSION_NAME), address?.toHttpUrlOrNull())
+    }
 }
 
 internal val Context.profiles: ProfileStore get() = (applicationContext as TunnelApp).profiles
+internal val Context.directApps: DirectApps get() = (applicationContext as TunnelApp).directApps
+internal val Context.releases: Releases get() = (applicationContext as TunnelApp).releases
 
 internal class ProfileStore(context: Context) {
     private val file = File(context.noBackupFilesDir, "profiles.v1")
