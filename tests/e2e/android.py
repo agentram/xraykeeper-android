@@ -678,6 +678,8 @@ def new_version(emulator, directory):
     path = "/agentram/xraykeeper-android/releases/download/90.0.1/xraykeeper-tunnel-android.apk"
     until(lambda: any("Opened " + path in (node.get("text"), node.get("content-desc")) for node in emulator.screen()),
           "The browser opens the file of the installed kind", 60)
+    # The browser opened on top of the app, in the same task.
+    emulator.shell("am", "force-stop", "org.chromium.webview_shell")
     emulator.launch()
 
     emulator.top()
