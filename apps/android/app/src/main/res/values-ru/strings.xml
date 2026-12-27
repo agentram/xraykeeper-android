@@ -86,7 +86,7 @@
     <string name="version_app">Версия приложения %1$s</string>
     <string name="version_core">Xray %1$s</string>
     <string name="privacy">Конфиденциальность</string>
-    <string name="privacy_body">Данные доступа зашифрованы на телефоне. QR распознаются на устройстве. XrayKeeper Tunnel проверяет соединение через www.gstatic.com. Отчёт отправляется только по вашему выбору.</string>
+    <string name="privacy_body">Данные доступа зашифрованы на телефоне. QR распознаются на устройстве. XrayKeeper Tunnel проверяет соединение через www.gstatic.com и узнаёт о новой версии у api.github.com, если вы это не отключили. Отчёт отправляется только по вашему выбору.</string>
     <string name="unverified">Сайты не открываются</string>
     <string name="profile_help">Начните с первого профиля. Если он не подключается, попробуйте другой.</string>
     <string name="where_code">Где взять код?</string>
@@ -192,4 +192,12 @@
     <string name="reconnect">Переподключиться</string>
     <string name="apps_direct_blocked">Android сейчас блокирует соединения без VPN, поэтому у выбранных здесь приложений нет интернета.</string>
     <string name="tile_open_app">Откройте приложение</string>
+    <string name="release_title">Вышла версия %1$s</string>
+    <string name="release_download">Скачать</string>
+    <string name="release_page">Что нового</string>
+    <string name="release_how">Файл скачает браузер. Откройте его, чтобы обновить приложение: Android проверит, что файл от того же разработчика. Доступ сохранится.</string>
+    <string name="release_updater">Это приложение установлено через %1$s. Обновить его можно там же.</string>
+    <string name="release_no_browser">Нет приложения, чтобы открыть %1$s</string>
+    <string name="release_check">Сообщать о новых версиях</string>
+    <string name="release_check_hint">Не чаще раза в день, пока приложение открыто, оно спрашивает у GitHub последнюю версию, через VPN, если он включён. В запросе нет данных о вас и телефоне; GitHub видит только IP-адрес, с которого он пришёл.</string>
 </resources>

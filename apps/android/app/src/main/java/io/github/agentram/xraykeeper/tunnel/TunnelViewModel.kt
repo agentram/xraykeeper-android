@@ -84,6 +84,16 @@ internal class TunnelViewModel(application: Application) : AndroidViewModel(appl
     private val offers = LinkOffers(viewModelScope, mutable)
     val offer = offers.state
 
+    val releases = application.releases
+
+    /** Looks for a new version while the app is on screen, through the VPN when it is on. */
+    suspend fun followReleases() = withContext(Dispatchers.IO) {
+        releases.follow {
+            awaitRoute(tunnel)
+            updater.transport()
+        }
+    }
+
     private val direct = application.directApps
     private val mutableApps = MutableStateFlow<List<InstalledApp>?>(null)
     /** Every app that can go around the VPN; null until the list has been read. */

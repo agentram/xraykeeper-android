@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -56,6 +57,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -127,6 +129,9 @@ internal fun TunnelScreen(
     val offer by model.offer.collectAsStateWithLifecycle()
     val apps by model.apps.collectAsStateWithLifecycle()
     val appChoice by model.appChoice.collectAsStateWithLifecycle()
+    val release by model.releases.newer.collectAsStateWithLifecycle()
+    val closedRelease by model.releases.closed.collectAsStateWithLifecycle()
+    val releaseCheck by model.releases.enabled.collectAsStateWithLifecycle()
     var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         now = SystemClock.elapsedRealtime()
@@ -293,15 +298,20 @@ internal fun TunnelScreen(
                 if (data == null && page != Page.Settings && page != Page.Apps) {
                     if (work.issue == null) item { Text(stringResource(R.string.loading)) }
                 } else when (page) {
-                    Page.Home -> if (data != null) item {
-                        Home(data, tunnel, presentation, work.working,
-                            connect = ::ask,
-                            disconnect = { stopping = true; disconnect() }, retry = retry,
-                            tryProfile = ::tryProfile,
-                            findBest = { page = Page.Best; model.findBest() },
-                            enterCode = { model.dismiss(); paste = true }, scan = { qr = true }, resume = model::retrySetup,
-                            showProfiles = { page = Page.Profiles },
-                            whereCode = { codeHelp = true }, help = ::showHelp)
+                    Page.Home -> if (data != null) {
+                        item {
+                            Home(data, tunnel, presentation, work.working,
+                                connect = ::ask,
+                                disconnect = { stopping = true; disconnect() }, retry = retry,
+                                tryProfile = ::tryProfile,
+                                findBest = { page = Page.Best; model.findBest() },
+                                enterCode = { model.dismiss(); paste = true }, scan = { qr = true }, resume = model::retrySetup,
+                                showProfiles = { page = Page.Profiles },
+                                whereCode = { codeHelp = true }, help = ::showHelp)
+                        }
+                        release?.takeIf { releaseCheck && it.version != closedRelease }?.let {
+                            item { ReleaseNote(it) { model.releases.close(it) } }
+                        }
                     }
                     Page.Profiles -> if (data != null) {
                         item { Text(stringResource(if (tunnel.profileId == null) R.string.profile_help else R.string.profile_switch_live)) }
@@ -383,7 +393,9 @@ internal fun TunnelScreen(
                     Page.Settings -> item {
                         Settings(theme, setTheme, language, setLanguage, ipv4Only, setIpv4Only, appChoice.count,
                             chooseApps = { page = Page.Apps }, help = ::showHelp,
-                            manageAccess = { page = Page.Access }, subscriptions = library?.subscriptions.orEmpty())
+                            manageAccess = { page = Page.Access },
+                            releaseCheck = releaseCheck, setReleaseCheck = model.releases::enable, release = release,
+                            subscriptions = library?.subscriptions.orEmpty())
                     }
                 }
             }
@@ -737,6 +749,7 @@ private fun Settings(
     directApps: Int, chooseApps: () -> Unit,
     help: () -> Unit,
     manageAccess: () -> Unit,
+    releaseCheck: Boolean, setReleaseCheck: (Boolean) -> Unit, release: Release?,
     subscriptions: List<Subscription>,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -781,6 +794,18 @@ private fun Settings(
             val core = remember { Androidbridge.coreVersion() }
             Text(stringResource(R.string.version_app, BuildConfig.VERSION_NAME))
             Text(stringResource(R.string.version_core, core), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (releaseCheck) release?.let {
+                val open = openPage()
+                Text(stringResource(R.string.release_title, it.version.toString()))
+                TextButton(onClick = { open(it.page) }) { Text(stringResource(R.string.release_page)) }
+            }
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(releaseCheck, role = Role.Switch, onValueChange = setReleaseCheck),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.release_check), Modifier.weight(1f))
+                Switch(checked = releaseCheck, onCheckedChange = null)
+            }
+            Text(stringResource(R.string.release_check_hint), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = help) { Text(stringResource(R.string.help_title)) }
         }
         Panel {

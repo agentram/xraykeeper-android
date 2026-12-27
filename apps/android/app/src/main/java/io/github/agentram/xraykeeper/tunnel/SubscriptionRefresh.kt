@@ -17,6 +17,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.OkHttpClient
 
 private const val REFRESH_JOB = 62
 private const val FOREGROUND_INTERVAL = 15 * 60 * 1000L
@@ -25,15 +26,18 @@ private const val BACKGROUND_INTERVAL = 6 * 60 * 60 * 1000L
 internal class SubscriptionRefresh(private val context: Context) {
     private val store get() = context.profiles
     private val lock = Mutex()
-    private val direct = SubscriptionClient()
+    private val direct = OkHttpClient()
 
-    suspend fun client(): SubscriptionClient {
+    suspend fun client() = SubscriptionClient(transport())
+
+    /** Goes through the VPN when it is on, and fails when that VPN is gone. */
+    suspend fun transport(): OkHttpClient {
         val state = TunnelRuntime.state.value
         if (state.profileId == null) return direct
         if (state.vpnInterface.isEmpty()) throw TunnelIssue("subscription_network")
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val vpn = vpnNetwork(cm, state.vpnInterface) ?: throw TunnelIssue("subscription_network")
-        return SubscriptionClient(vpnHttpBuilder(vpn).build())
+        return vpnHttpBuilder(vpn).build()
     }
 
     suspend fun refresh(source: Subscription): Unit = lock.withLock {
