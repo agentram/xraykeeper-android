@@ -108,9 +108,9 @@ Once a day, while the app is open, it asks GitHub for the latest version. If the
 1. Press **Download**. Your browser downloads the APK of the kind that you have now.
 2. Open the file and confirm the update. Android may ask to allow installation from your browser.
 
-Your access and settings stay. The app never downloads or installs anything by itself. **Close** hides the note until the next version; **Settings → About** still shows it. If a store or an updater installed the app, the note names it: update the app there.
+Your access and settings stay. The app never downloads or installs anything by itself. **Close** hides the note until the next version; **Settings → About** still shows the version and a link to what is new. If a store or an updater installed the app, the note names it: update the app there.
 
-If GitHub does not open in your network, the app says nothing. Turn the VPN on and keep the app open for a moment: the next check goes through the VPN. To stop the checks, turn off **Settings → About → Tell me about new versions**.
+If GitHub does not open in your network, the app says nothing and tries again a day later. Turn the VPN on when you open the app: the check waits up to 30 seconds for it and goes through the VPN. To stop the checks, turn off **Settings → About → Tell me about new versions**.
 
 ### Follow the releases with Obtainium
 

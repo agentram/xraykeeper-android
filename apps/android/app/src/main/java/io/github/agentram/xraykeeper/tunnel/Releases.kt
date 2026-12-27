@@ -147,7 +147,7 @@ internal class Releases(
 
     private fun isNewer(release: Release) = installed != null && release.version > installed
 
-    /** A clock that was set back must not stop the checks for longer than a day. */
+    /** A clock that was set back stops the checks for two days at most. */
     private fun due() = now() - settings.getLong(ASKED, Long.MIN_VALUE / 2) !in -DAY until DAY
 
     companion object {
