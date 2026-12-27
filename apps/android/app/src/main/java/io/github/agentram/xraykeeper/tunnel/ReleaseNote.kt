@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -57,10 +58,11 @@ internal fun ReleaseNote(release: Release, close: () -> Unit) {
 @Composable
 internal fun openPage(): (String) -> Unit {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val browser = LocalUriHandler.current
     return { address ->
         runCatching { browser.openUri(address) }.onFailure {
-            Toast.makeText(context, context.getString(R.string.release_no_browser, address), Toast.LENGTH_LONG).show()
+            Toast.makeText(context, resources.getString(R.string.release_no_browser, address), Toast.LENGTH_LONG).show()
         }
     }
 }
