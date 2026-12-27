@@ -410,6 +410,7 @@ def android(lab):
                 access_link(emulator, origin)
                 onboarding(emulator, code)
                 tunnels(emulator, directory)
+                new_version(emulator, directory)
                 replay_and_qr(emulator, code, qr)
                 saved_fixture = json.loads((directory / "bundles" / f"{bundle_id}.json").read_text())
                 lab.cli("subscription", "revoke", "--bundle-dir", directory / "bundles", "--id", bundle_id)
@@ -614,6 +615,88 @@ def tile(emulator):
     emulator.launch()
     emulator.find("VPN is off")
     print("PASS the tile turns the VPN on and off and keeps it on without the PIN", flush=True)
+
+
+def new_version(emulator, directory):
+    """The app asks for the latest release once a day and only shows a note. The fixture answers, never GitHub."""
+    log = directory / "release-requests"
+    direct = f"https://10.0.2.2:{(directory / 'direct-https').read_text()}/releases/"
+    # Only the VPN leads to this address.
+    via_tunnel = "https://192.0.2.88/releases/"
+
+    def requests():
+        return [json.loads(line) for line in log.read_text().splitlines()]
+
+    def in_app(script):
+        emulator.shell("run-as", PACKAGE, "sh", "-c", script)
+
+    def restart(address=None, next_day=False):
+        # Android writes the settings of an app a moment after the change.
+        time.sleep(1)
+        emulator.shell("am", "force-stop", PACKAGE)
+        if address:
+            in_app(f"""echo '<map><string name="releases">{address}</string></map>' > shared_prefs/test.xml""")
+        if next_day:
+            in_app("sed -i '/releases_asked_at/d' shared_prefs/settings.xml")
+        emulator.launch()
+
+    def connect():
+        emulator.tap("Connect")
+        emulator.find("VPN is on", 60)
+
+    def shows(text):
+        return any(text in node.get("text", "") for node in emulator.screen())
+
+    check(not requests(), "The app asked for a release before the test")
+    restart(direct + "90.0.0")
+    until(requests, "The app asks for the latest release without the VPN", 60)
+    emulator.reveal("Version 90.0.0 is out")
+    emulator.reveal("This is the test release 90.0.0.")
+    emulator.reveal("Close")
+    emulator.capture("new-version")
+    first = requests()[0]
+    check(first["source"] == "127.0.0.1", "The request without the VPN came another way")
+    check(first["headers"].get("User-Agent") == ["XrayKeeper-Tunnel"] and
+          set(first["headers"]) <= {"User-Agent", "Accept", "Accept-Encoding"}, "The request says more than it has to")
+    emulator.tap("Close")
+    restart(via_tunnel + "90.0.1")
+    connect()
+    time.sleep(5)
+    emulator.tap("Disconnect")
+    emulator.find("VPN is off")
+    emulator.reveal("Something not working?")
+    check(not shows("is out"), "A closed note came back")
+    check(len(requests()) == 1, "The app asked twice on one day")
+    print("PASS a new version is a quiet note after one request a day, and a closed note stays closed", flush=True)
+
+    restart(next_day=True)
+    connect()
+    until(lambda: len(requests()) == 2, "The app asks again on the next day", 30)
+    check(requests()[1]["source"] == "::1", "The request did not use the VPN")
+    emulator.reveal("Version 90.0.1 is out")
+    emulator.tap_scrolled("Download")
+    path = "/agentram/xraykeeper-android/releases/download/90.0.1/xraykeeper-tunnel-android.apk"
+    until(lambda: any("Opened " + path in (node.get("text"), node.get("content-desc")) for node in emulator.screen()),
+          "The browser opens the file of the installed kind", 60)
+    emulator.launch()
+
+    emulator.top()
+    emulator.tap("Settings")
+    emulator.tap_scrolled("Tell me about new versions")
+    emulator.tap("Back")
+    emulator.reveal("Something not working?")
+    check(not shows("is out"), "The note stays although the checks are turned off")
+    restart(next_day=True)
+    connect()
+    time.sleep(5)
+    check(len(requests()) == 2, "The app asked although the checks are turned off")
+    emulator.tap("Disconnect")
+    emulator.find("VPN is off")
+    emulator.shell("am", "force-stop", PACKAGE)
+    in_app("rm shared_prefs/test.xml")
+    emulator.launch()
+    emulator.find("VPN is off")
+    print("PASS a new version is found through the VPN, opens the right file and can be turned off", flush=True)
 
 
 def best_connection(emulator, directory):
