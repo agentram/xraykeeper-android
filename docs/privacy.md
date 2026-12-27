@@ -19,9 +19,10 @@ To delete everything, clear the app's data. To delete only your access, use **Se
 | Your subscription server | When you add access and when the list updates | Gives the list of profiles |
 | Cloudflare DNS, `1.1.1.1` | While the VPN is on, through the VPN | Finds the addresses of sites |
 | `www.gstatic.com` and `cp.cloudflare.com` | While the VPN is on, and during **Find the best connection**; through your VPN server | Checks that the internet works |
-| The two above and `www.apple.com` | While you collect a diagnostic report | Compares the connection with and without the VPN |
+| GitHub, `api.github.com` | At most once a day, while the app is open; through the VPN when it is on. You can turn it off in **Settings → About**. | Asks for the latest version of the app |
+| `www.gstatic.com`, `cp.cloudflare.com` and `www.apple.com` | While you collect a diagnostic report | Compares the connection with and without the VPN |
 
-The checks do not contain your access or a name.
+The checks do not contain your access or a name. The request to GitHub is the same from every phone: it has no version, device or identifier. GitHub sees the IP address it comes from. **Download** and **What is new** open GitHub in your browser.
 
 Apps that you choose in **Apps without VPN** connect directly, as if the VPN was off.
 

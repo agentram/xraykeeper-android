@@ -8,6 +8,8 @@
 - **Disconnect** in the notification asks to unlock the phone. On Android 10 and 11, which cannot ask, the button is gone and a tap opens the app (#7).
 - The app explains the VPN question of Android only while the permission is missing, not after every restart (#7).
 - A report has the number of apps that go around the VPN, without their names (#7).
+- The app tells you when a new version is out and what is new, and opens the right APK in your browser. It asks GitHub at most once a day, while the app is open, through the VPN when it is on, and sends nothing about you or your phone. You can turn it off in **Settings → About** (#12).
+- The guide shows how to follow the releases with Obtainium (#12).
 
 ## 0.7.0
 

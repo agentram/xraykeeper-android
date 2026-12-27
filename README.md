@@ -63,6 +63,7 @@ It does not connect? The app says why and offers the next profile. See [troubles
 - **Turns on from Quick Settings** with one tap.
 - **Offers another way** when a network blocks one profile. You decide; it never switches by itself.
 - **Helps to find a problem.** **Something not working?** makes a report without keys or server addresses. You choose whom to send it to.
+- **Tells you about a new version,** and installs nothing by itself. [Obtainium](docs/guide.md#follow-the-releases-with-obtainium) can follow the releases too.
 - **No account, ads or analytics.** See [privacy](docs/privacy.md).
 
 The app is in English, Russian and Chinese, with a dark and a light theme.

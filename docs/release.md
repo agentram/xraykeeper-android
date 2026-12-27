@@ -104,6 +104,18 @@ application ID and key, so each updates the others and keeps the access. A small
 installs over the universal one of the same release. Going back to the universal APK works
 with the next release, because Android refuses a lower version code.
 
+The app tells people about a new release, see [architecture](architecture.md#new-versions). It needs a
+tag of three numbers and these file names:
+
+| APK | Name in the release |
+| --- | --- |
+| Universal | `xraykeeper-tunnel-android.apk` |
+| ARM64 | `xraykeeper-tunnel-android-arm64-v8a.apk` |
+| x86-64 | `xraykeeper-tunnel-android-x86_64.apk` |
+
+Start the release text with one short paragraph that says what is new: the app shows it, up to 300 characters.
+Publish a release only with all its files.
+
 The manual **Sign Android distribution** workflow is for a key kept on GitHub. It runs on `main` in the
 `release` environment. Supply the original distribution keystore via
 `XRAYKEEPER_ANDROID_KEYSTORE_B64` and the store password, key alias and key password

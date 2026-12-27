@@ -79,6 +79,14 @@ The tile runs in the process of the VPN service and follows its state while the 
 
 **Disconnect** in the notification asks to unlock the phone (`setAuthenticationRequired`). Android 10 and 11 cannot ask, so there the notification has no button and opens the app.
 
+## New versions
+
+- While the app is on screen, it asks the releases API of this repository at most once a day. The time is saved before the request, so a failure is not repeated on the same day. There is no background work.
+- The request waits up to 30 seconds for a VPN that is being turned on, and never goes around one that is on. Redirects are not followed.
+- From the answer the app takes only the version, the first paragraph of the text and which of the three APKs exist. It builds the addresses itself.
+- The version code tells which APK is installed: the general one has a multiple of 10. The app opens the file of the same kind in the browser.
+- A debug build has another application ID, so it asks only the server that a test names.
+
 ## Data
 
 - Access is encrypted with a key in Android Keystore. Backups are off.

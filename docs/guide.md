@@ -9,6 +9,7 @@
 - [Quick Settings tile](#quick-settings-tile)
 - [Manage access](#manage-access)
 - [Settings](#settings)
+- [New versions](#new-versions)
 - [Something not working?](#something-not-working)
 - [Check the APK](#check-the-apk)
 
@@ -98,7 +99,40 @@ Open **Settings → Manage access** to:
 | **Language** | English, Russian, Chinese or the same as the phone |
 | **Connection mode** | Keep **IPv4 and IPv6**. Choose **IPv4 compatibility** if some sites do not open and your server has no IPv6. The VPN reconnects when you change it. |
 | **Apps without VPN** | [Apps that go around the VPN](#apps-without-vpn) |
-| **About** | Versions of the app and of Xray |
+| **About** | Versions of the app and of Xray, and the switch for [new versions](#new-versions) |
+
+## New versions
+
+Once a day, while the app is open, it asks GitHub for the latest version. If there is a newer one, a note appears at the end of the home screen.
+
+1. Press **Download**. Your browser downloads the APK of the kind that you have now.
+2. Open the file and confirm the update. Android may ask to allow installation from your browser.
+
+Your access and settings stay. The app never downloads or installs anything by itself. **Close** hides the note until the next version; **Settings → About** still shows it. If a store or an updater installed the app, the note names it: update the app there.
+
+If GitHub does not open in your network, the app says nothing. Turn the VPN on and keep the app open for a moment: the next check goes through the VPN. To stop the checks, turn off **Settings → About → Tell me about new versions**.
+
+### Follow the releases with Obtainium
+
+[Obtainium](https://github.com/ImranR98/Obtainium) is a free app that updates other apps from the place where they are published.
+
+1. In Obtainium open **Add app** and enter this address in **App source URL**:
+
+   ```text
+   https://github.com/agentram/xraykeeper-android
+   ```
+
+2. In **Filter links by regex** enter the line for your phone:
+
+   | Phone | Filter |
+   | --- | --- |
+   | Almost every phone of the last years | `arm64-v8a\.apk$` |
+   | Emulator, some Chromebooks | `x86_64\.apk$` |
+   | One larger file for all | `tunnel-android\.apk$` |
+
+3. Press **Add**, then install or update the app there. Your access stays, because the files have the same signature.
+
+You can then turn off the checks of the app itself.
 
 ## Something not working?
 
