@@ -81,11 +81,12 @@ flowchart LR
 - [XrayKeeper Core](https://github.com/agentram/xraykeeper): the server software and its command line.
 - [XrayKeeper Desk](https://github.com/agentram/xraykeeper-desk): a desktop app to manage servers and share access.
 - XrayKeeper Tunnel for iOS: the same app for iPhone, as [source code](https://github.com/agentram/xraykeeper-ios) only.
+- [Packages](https://github.com/agentram/homebrew-tap) for Homebrew and Scoop, and the [website](https://agentram.github.io/xraykeeper/).
 
 ## Help
 
 - [Troubleshooting](docs/troubleshooting.md)
-- [Questions](https://github.com/agentram/xraykeeper/discussions) and [bug reports](https://github.com/agentram/xraykeeper-android/issues). Never post your QR code, setup code or link.
+- The project is new. If something does not work, tell us your phone, the version and what happened: [bug reports](https://github.com/agentram/xraykeeper-android/issues), or [questions](https://github.com/agentram/xraykeeper/discussions). Never post your QR code, setup code or link.
 - [Security problems](SECURITY.md): report them privately.
 - [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md)
 
