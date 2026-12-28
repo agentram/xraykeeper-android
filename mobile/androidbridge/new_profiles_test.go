@@ -8,16 +8,12 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/pem"
-	"errors"
 	"fmt"
 	"math/big"
-	"os"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 
-	"xraykeeper/internal/clientcfg"
 	"xraykeeper/internal/model"
 )
 
@@ -31,14 +27,10 @@ func hysteriaLink(host string, port int) string {
 	return fmt.Sprintf("hysteria2://%s@%s:%d/?alpn=h3&sni=vpn.example.com#Example", xhttpTestID, host, port)
 }
 
-func hysteriaConfig(port int) clientcfg.Config {
-	return clientcfg.Config{Outbounds: []map[string]any{{
-		"tag": proxyTag, "protocol": "hysteria",
-		"settings": map[string]any{"version": 2, "address": "vpn.example.com", "port": port},
-		"streamSettings": map[string]any{"network": "hysteria", "security": "tls",
-			"tlsSettings":      map[string]any{"serverName": "vpn.example.com", "alpn": []string{"h3"}},
-			"hysteriaSettings": map[string]any{"version": 2, "auth": xhttpTestID}},
-	}}}
+const hysteriaMask = "synthetic-mask-value"
+
+func hiddenHysteriaLink(host string, port int) string {
+	return strings.Replace(hysteriaLink(host, port), "#Example", "&obfs=salamander&obfs-password="+hysteriaMask+"#Example", 1)
 }
 
 // testCertificate returns a self-signed certificate and its key as lines of PEM.
@@ -86,33 +78,41 @@ func TestXHTTPRealityImports(t *testing.T) {
 	}
 }
 
-// The pinned Core, 2.1.0, does not read Hysteria2 links. Remove this and its branch in the
-// test when the pin moves: every other Core has to import them.
-const coreWithoutHysteria2 = "81a95b827c84cbd0d98d471ad94c6ff6047cd1d1"
-
 func TestHysteria2Imports(t *testing.T) {
-	if runtime.GOOS == "android" {
-		t.Skip("the device has no record of the Core commit; the build computer runs this test")
-	}
-	core, err := os.ReadFile("../../CORE_COMMIT")
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		t.Fatal(err)
-	}
 	link := hysteriaLink("vpn.example.com", 443)
 	item, _ := parseLink(link)
-	if strings.TrimSpace(string(core)) == coreWithoutHysteria2 {
-		// The row is skipped, not broken.
-		if item.Issue != "unsupported_profile" || item.Name != "Example" || item.Link != "" {
-			t.Fatalf("not skipped: %+v", item)
-		}
-	} else {
-		if item.Issue != "" || item.Transport != transportHysteria2 || item.ID == "" || item.Link != link {
-			t.Fatalf("rejected: %+v", item)
-		}
-		short, _ := parseLink(strings.Replace(strings.Replace(link, "hysteria2:", "hy2:", 1), "443/?", "443?", 1))
-		if short.ID != item.ID {
-			t.Fatal("the same connection has two identities")
-		}
+	if item.Issue != "" || item.Transport != transportHysteria2 || item.ID == "" || item.Link != link {
+		t.Fatalf("rejected: %+v", item)
+	}
+	short, _ := parseLink(strings.Replace(strings.Replace(link, "hysteria2:", "hy2:", 1), "443/?", "443?", 1))
+	if short.ID != item.ID {
+		t.Fatal("the same connection has two identities")
+	}
+}
+
+func TestHiddenHysteria2Imports(t *testing.T) {
+	plain, _ := parseLink(hysteriaLink("vpn.example.com", 443))
+	link := hiddenHysteriaLink("vpn.example.com", 443)
+	item, cfg := parseLink(link)
+	if item.Issue != "" || item.Transport != transportHysteria2 || item.Link != link || item.ID == "" || item.ID == plain.ID {
+		t.Fatalf("rejected or taken for the open one: %+v", item)
+	}
+	raw, err := cfg.JSON()
+	if err != nil || !strings.Contains(string(raw), hysteriaMask) {
+		t.Fatalf("the engine does not get the password: %v", err)
+	}
+	other, _ := parseLink(strings.Replace(link, hysteriaMask, "another-password", 1))
+	if other.ID == item.ID {
+		t.Fatal("a new password keeps the identity, so the old one would stay in use")
+	}
+	if text := newRedactor("").text("cannot open " + link); strings.Contains(text, hysteriaMask) {
+		t.Errorf("the link is not redacted: %s", text)
+	}
+	if text := newRedactor(link).text("wrong password " + hysteriaMask); strings.Contains(text, hysteriaMask) {
+		t.Errorf("the password is not redacted: %s", text)
+	}
+	if text := newRedactor(link).text("salamander"); text != "salamander" {
+		t.Errorf("the name of the obfuscation is gone: %s", text)
 	}
 }
 
@@ -129,7 +129,10 @@ func TestForeignHysteria2IsSkippedAndOwnIsChecked(t *testing.T) {
 		"password, bad host":  {xhttpTestID + "@vpn.example.com", "secret@-", "unsupported_profile"},
 		"obfuscation, spaces": {"#Example", "&obfs=salamander#Hong Kong 01", "unsupported_profile"},
 		"user and password":   {xhttpTestID, xhttpTestID + ":secret", "unsupported_profile"},
-		"obfuscation":         {"alpn=h3", "alpn=h3&obfs=salamander&obfs-password=x", "unsupported_profile"},
+		"other obfuscation":   {"alpn=h3", "alpn=h3&obfs=gecko&obfs-password=x", "unsupported_profile"},
+		"no password":         {"alpn=h3", "alpn=h3&obfs=salamander", "unsupported_profile"},
+		"only a password":     {"alpn=h3", "alpn=h3&obfs-password=x", "unsupported_profile"},
+		"two passwords":       {"alpn=h3", "alpn=h3&obfs=salamander&obfs-password=x&obfs-password=y", "invalid_profile"},
 		"unchecked":           {"alpn=h3", "alpn=h3&insecure=1", "unsupported_profile"},
 		"several ports":       {":443", ":443,5000-6000", "unsupported_profile"},
 		"no port":             {":443", "", "invalid_profile"},

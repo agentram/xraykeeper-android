@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0
+
+- Hysteria2 with obfuscation works. XrayKeeper 2.7.0 can hide Hysteria2 behind a password for networks that recognize and block it; the app gets such a connection with the next update of the subscription (#14).
+
 ## 0.8.0
 
 - **Apps without VPN** in Settings: choose apps that go around the VPN. The list is empty by default and stays on the phone. These apps show your real IP address and are not protected. They can still see that a VPN is on, so some may still refuse to work (#7).

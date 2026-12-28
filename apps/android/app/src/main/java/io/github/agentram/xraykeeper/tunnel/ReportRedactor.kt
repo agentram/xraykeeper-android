@@ -133,7 +133,7 @@ internal class ReportRedactor(secrets: Collection<String>) {
         private fun decodeQuery(value: String) =
             runCatching { java.net.URLDecoder.decode(value, "UTF-8") }.getOrDefault("")
 
-        private val SAFE_LINK_KEYS = setOf("type", "security", "flow", "fp", "mode", "headerType", "alpn",
+        private val SAFE_LINK_KEYS = setOf("type", "security", "flow", "fp", "mode", "headerType", "alpn", "obfs",
             "support-x25519mlkem768")
     }
 }
