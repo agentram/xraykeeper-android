@@ -113,11 +113,14 @@ internal class ReportRedactor(secrets: Collection<String>) {
 
         /** Host, user ID and every non-descriptive parameter value of a profile link. */
         fun linkSecrets(link: String): List<String> {
-            val uri = runCatching { URI(link.substringBefore('#')) }.getOrNull() ?: return listOf(link)
-            val values = mutableListOf(link, link.substringBefore('#'))
-            uri.host?.let { values += it; values += it.trim('[', ']') }
-            uri.rawUserInfo?.let(values::add)
-            for (pair in uri.rawQuery?.split('&').orEmpty()) {
+            val plain = link.substringBefore('#')
+            val values = mutableListOf(link, plain)
+            // URI refuses characters in the query that the VPN engine accepts, so the query is read as text.
+            runCatching { URI(plain.substringBefore('?')) }.getOrNull()?.let { uri ->
+                uri.host?.let { values += it; values += it.trim('[', ']') }
+                uri.rawUserInfo?.let(values::add)
+            }
+            for (pair in plain.substringAfter('?', "").split('&')) {
                 val key = pair.substringBefore('=')
                 if (key in SAFE_LINK_KEYS) continue
                 val raw = pair.substringAfter('=', "")

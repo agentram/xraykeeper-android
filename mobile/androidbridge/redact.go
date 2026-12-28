@@ -68,6 +68,12 @@ func newRedactor(link string, extra ...string) *redactor {
 				}
 			}
 		}
+		// The same values as the link has them, for text that repeats a part of it.
+		for pair := range strings.SplitSeq(u.RawQuery, "&") {
+			if key, value, _ := strings.Cut(pair, "="); !safeLinkKeys[key] {
+				add(value, "<redacted>")
+			}
+		}
 	}
 	keys := make([]string, 0, len(values))
 	for value := range values {

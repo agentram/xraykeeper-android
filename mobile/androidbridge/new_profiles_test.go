@@ -111,6 +111,15 @@ func TestHiddenHysteria2Imports(t *testing.T) {
 	if text := newRedactor(link).text("wrong password " + hysteriaMask); strings.Contains(text, hysteriaMask) {
 		t.Errorf("the password is not redacted: %s", text)
 	}
+	coded := strings.Replace(link, hysteriaMask, "pass%2Bword|1", 1)
+	if item, _ := parseLink(coded); item.Issue != "" {
+		t.Errorf("a password with other characters: %+v", item)
+	}
+	for _, form := range []string{"pass%2Bword|1", "pass+word|1"} {
+		if text := newRedactor(coded).text("wrong password " + form); strings.Contains(text, "word|1") {
+			t.Errorf("the password is not redacted: %s", text)
+		}
+	}
 	if text := newRedactor(link).text("salamander"); text != "salamander" {
 		t.Errorf("the name of the obfuscation is gone: %s", text)
 	}
@@ -132,7 +141,12 @@ func TestForeignHysteria2IsSkippedAndOwnIsChecked(t *testing.T) {
 		"other obfuscation":   {"alpn=h3", "alpn=h3&obfs=gecko&obfs-password=x", "unsupported_profile"},
 		"no password":         {"alpn=h3", "alpn=h3&obfs=salamander", "unsupported_profile"},
 		"only a password":     {"alpn=h3", "alpn=h3&obfs-password=x", "unsupported_profile"},
-		"two passwords":       {"alpn=h3", "alpn=h3&obfs=salamander&obfs-password=x&obfs-password=y", "invalid_profile"},
+		"two passwords":       {"alpn=h3", "alpn=h3&obfs=salamander&obfs-password=first&obfs-password=second", "unsupported_profile"},
+		"short password":      {"alpn=h3", "alpn=h3&obfs=salamander&obfs-password=abc", "unsupported_profile"},
+		"a word as password":  {"alpn=h3", "alpn=h3&obfs=salamander&obfs-password=none", "unsupported_profile"},
+		"broken password":     {"alpn=h3", "alpn=h3&obfs=salamander&obfs-password=secret%FF", "unsupported_profile"},
+		"hidden, no port":     {":443/?alpn=h3", "/?alpn=h3&obfs=salamander&obfs-password=secret", "unsupported_profile"},
+		"hidden, address":     {"sni=vpn.example.com", "sni=203.0.113.10&obfs=salamander&obfs-password=secret", "unsupported_profile"},
 		"unchecked":           {"alpn=h3", "alpn=h3&insecure=1", "unsupported_profile"},
 		"several ports":       {":443", ":443,5000-6000", "unsupported_profile"},
 		"no port":             {":443", "", "invalid_profile"},
