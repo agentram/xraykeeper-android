@@ -151,6 +151,7 @@ class DiagnosticReportTest {
         assertEquals("<redacted> <redacted> <redacted> h3", quick.text("$uuid quick.fixture.test cover.fixture.online h3"))
         val hidden = ReportRedactor(ReportRedactor.linkSecrets("hysteria2://$uuid@quick.fixture.test:443/?alpn=h3&sni=cover.fixture.online&obfs=salamander&obfs-password=fixture%2Bpass#Quick"))
         assertEquals("salamander <redacted> <redacted>", hidden.text("salamander fixture+pass fixture%2Bpass"))
+        assertEquals("<redacted>", ReportRedactor(ReportRedactor.linkSecrets("hysteria2://$uuid@quick.fixture.test:443/?obfs=salamander&obfs-password=жж")).text("жж"))
         // java.net.URI refuses this link, and the engine takes it.
         val unusual = ReportRedactor(ReportRedactor.linkSecrets("hysteria2://$uuid@quick.fixture.test:443/?alpn=h3&obfs=salamander&obfs-password=fixture|pass#Quick"))
         assertEquals("<redacted> <redacted> <redacted> h3", unusual.text("$uuid quick.fixture.test fixture|pass h3"))

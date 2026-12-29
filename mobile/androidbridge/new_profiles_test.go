@@ -145,6 +145,8 @@ func TestForeignHysteria2IsSkippedAndOwnIsChecked(t *testing.T) {
 		"short password":      {"alpn=h3", "alpn=h3&obfs=salamander&obfs-password=abc", "unsupported_profile"},
 		"a word as password":  {"alpn=h3", "alpn=h3&obfs=salamander&obfs-password=none", "unsupported_profile"},
 		"broken password":     {"alpn=h3", "alpn=h3&obfs=salamander&obfs-password=secret%FF", "unsupported_profile"},
+		"unreadable password": {"alpn=h3", "alpn=h3&obfs-password=secret%ZZ", "unsupported_profile"},
+		"semicolon":           {"alpn=h3", "alpn=h3&obfs=salamander;obfs-password=secret", "unsupported_profile"},
 		"hidden, no port":     {":443/?alpn=h3", "/?alpn=h3&obfs=salamander&obfs-password=secret", "unsupported_profile"},
 		"hidden, address":     {"sni=vpn.example.com", "sni=203.0.113.10&obfs=salamander&obfs-password=secret", "unsupported_profile"},
 		"unchecked":           {"alpn=h3", "alpn=h3&insecure=1", "unsupported_profile"},

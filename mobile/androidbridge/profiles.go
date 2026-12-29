@@ -302,7 +302,8 @@ func parseHysteria2(link string) (profile, clientcfg.Config) {
 			return otherProfile(transportHysteria2, link), clientcfg.Config{}
 		}
 	}
-	if given.Has("obfs") || given.Has("obfs-password") {
+	// Query leaves out what it cannot read, so the text of the link decides.
+	if strings.Contains(u.RawQuery, "obfs") {
 		// Apps before 0.9.0 skipped every link with obfuscation, so an unusual one must not refuse the whole list.
 		invalid = otherProfile(transportHysteria2, link)
 		if given.Get("obfs") != "salamander" || !validMask(given.Get("obfs-password")) {

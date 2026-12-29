@@ -12,7 +12,7 @@ import java.net.URI
 internal class ReportRedactor(secrets: Collection<String>) {
     private val known = secrets.asSequence()
         .map { it.trim() }
-        .filter { it.length >= 4 && it.lowercase() !in PLAIN_WORDS }
+        .filter { it.toByteArray().size >= 4 && it.lowercase() !in PLAIN_WORDS }
         .distinct()
         .sortedByDescending { it.length }
         .map { Regex(Regex.escape(it), RegexOption.IGNORE_CASE) }
