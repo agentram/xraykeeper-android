@@ -81,9 +81,9 @@ internal class SubscriptionClient(transport: OkHttpClient = OkHttpClient()) {
         .callTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    // The server leaves Hysteria2 out for an app that does not name it.
+    // The server leaves out Hysteria2, and Hysteria2 with obfuscation, for an app that does not name them.
     private fun subscriptionRequest(url: HttpUrl) = Request.Builder().url(url)
-        .header("Cache-Control", "no-store").header("Accept", "text/plain; links=hysteria2").build()
+        .header("Cache-Control", "no-store").header("Accept", "text/plain; links=hysteria2; obfs=salamander").build()
 
     suspend fun fetch(url: HttpUrl): String = execute(
         subscriptionRequest(url),

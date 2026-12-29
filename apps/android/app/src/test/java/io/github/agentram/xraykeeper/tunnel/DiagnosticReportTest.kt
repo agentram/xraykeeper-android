@@ -149,6 +149,12 @@ class DiagnosticReportTest {
         assertEquals("online shop.fixture.online", named.text("online shop.fixture.online"))
         val quick = ReportRedactor(ReportRedactor.linkSecrets("hysteria2://$uuid@quick.fixture.test:443/?alpn=h3&sni=cover.fixture.online#Quick"))
         assertEquals("<redacted> <redacted> <redacted> h3", quick.text("$uuid quick.fixture.test cover.fixture.online h3"))
+        val hidden = ReportRedactor(ReportRedactor.linkSecrets("hysteria2://$uuid@quick.fixture.test:443/?alpn=h3&sni=cover.fixture.online&obfs=salamander&obfs-password=fixture%2Bpass#Quick"))
+        assertEquals("salamander <redacted> <redacted>", hidden.text("salamander fixture+pass fixture%2Bpass"))
+        assertEquals("<redacted>", ReportRedactor(ReportRedactor.linkSecrets("hysteria2://$uuid@quick.fixture.test:443/?obfs=salamander&obfs-password=жж")).text("жж"))
+        // java.net.URI refuses this link, and the engine takes it.
+        val unusual = ReportRedactor(ReportRedactor.linkSecrets("hysteria2://$uuid@quick.fixture.test:443/?alpn=h3&obfs=salamander&obfs-password=fixture|pass#Quick"))
+        assertEquals("<redacted> <redacted> <redacted> h3", unusual.text("$uuid quick.fixture.test fixture|pass h3"))
         assertEquals("open <url>", ReportRedactor(emptyList()).text("open hy2://$uuid@quick.fixture.test:443/?alpn=h3"))
         val flagged = ReportRedactor(ReportRedactor.linkSecrets("vless://$uuid@vpn.fixture.test:443?security=reality&support-x25519mlkem768=true"))
         assertEquals("""{"vpn":true}""", flagged.text("""{"vpn":true}"""))

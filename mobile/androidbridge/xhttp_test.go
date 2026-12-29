@@ -125,26 +125,36 @@ func TestProfilesThroughProtectedDialer(t *testing.T) {
 		})
 	}
 
-	// The pinned Core may not read these links yet, so the configuration is written here.
-	t.Run("Hysteria2", func(t *testing.T) {
-		serverPort := freePort(t)
-		certificate, privateKey := testCertificate(t, "vpn.example.com")
-		server := startServer(t, map[string]any{
-			"listen": "127.0.0.1", "port": serverPort, "protocol": "hysteria",
-			"settings": map[string]any{"version": 2, "clients": []any{map[string]string{"auth": xhttpTestID}}},
-			"streamSettings": map[string]any{"network": "hysteria", "security": "tls",
+	for name, link := range map[string]func(string, int) string{"Hysteria2": hysteriaLink, "hidden Hysteria2": hiddenHysteriaLink} {
+		t.Run(name, func(t *testing.T) {
+			serverPort := freePort(t)
+			certificate, privateKey := testCertificate(t, "vpn.example.com")
+			item, cfg := parseLink(link("vpn.example.com", serverPort))
+			if item.Issue != "" {
+				t.Fatalf("profile rejected: %s", item.Issue)
+			}
+			client := cfg.Outbounds[0]["streamSettings"].(map[string]any)
+			stream := map[string]any{"network": "hysteria", "security": "tls",
 				"tlsSettings": map[string]any{"alpn": []string{"h3"}, "certificates": []any{
 					map[string]any{"certificate": certificate, "key": privateKey},
 				}},
-				"hysteriaSettings": map[string]any{"version": 2}},
+				"hysteriaSettings": map[string]any{"version": 2}}
+			if name == "hidden Hysteria2" {
+				stream["finalmask"] = map[string]any{"udp": []any{map[string]any{
+					"type": "salamander", "settings": map[string]any{"password": hysteriaMask}}}}
+			}
+			server := startServer(t, map[string]any{
+				"listen": "127.0.0.1", "port": serverPort, "protocol": "hysteria",
+				"settings":       map[string]any{"version": 2, "clients": []any{map[string]string{"auth": xhttpTestID}}},
+				"streamSettings": stream,
+			})
+			defer server.Close()
+			client["tlsSettings"].(map[string]any)["certificates"] = []any{
+				map[string]any{"usage": "verify", "certificate": certificate},
+			}
+			fetchThrough(t, item.Link, item, cfg, sitePort)
 		})
-		defer server.Close()
-		cfg := hysteriaConfig(serverPort)
-		cfg.Outbounds[0]["streamSettings"].(map[string]any)["tlsSettings"].(map[string]any)["certificates"] = []any{
-			map[string]any{"usage": "verify", "certificate": certificate},
-		}
-		fetchThrough(t, hysteriaLink("vpn.example.com", serverPort), profile{Transport: transportHysteria2}, cfg, sitePort)
-	})
+	}
 }
 
 // fetchThrough opens the test site through a client engine and checks what the report says.

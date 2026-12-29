@@ -30,7 +30,7 @@ var (
 // Query keys whose values describe the transport and never carry secrets.
 var safeLinkKeys = map[string]bool{
 	"type": true, "security": true, "flow": true, "fp": true, "mode": true,
-	"headerType": true, "alpn": true, "support-x25519mlkem768": true,
+	"headerType": true, "alpn": true, "obfs": true, "support-x25519mlkem768": true,
 }
 
 // newRedactor collects the credentials of a profile link plus extra values,
@@ -66,6 +66,12 @@ func newRedactor(link string, extra ...string) *redactor {
 				if i := strings.LastIndexByte(value, '.'); key == "encryption" && i >= 0 {
 					add(value[i+1:], "<redacted>")
 				}
+			}
+		}
+		// The same values as the link has them, for text that repeats a part of it.
+		for pair := range strings.SplitSeq(u.RawQuery, "&") {
+			if key, value, _ := strings.Cut(pair, "="); !safeLinkKeys[key] {
+				add(value, "<redacted>")
 			}
 		}
 	}

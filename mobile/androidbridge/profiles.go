@@ -276,9 +276,19 @@ func hasUUID(link string) bool {
 	return found && len(user) == 36 && uuid.Validate(user) == nil
 }
 
-// parseHysteria2 accepts the links that XrayKeeper makes: the user is a UUID and there are no
-// other parameters than the name of the server and the protocol. Links with a password,
-// obfuscation or an unchecked certificate come from another server and are skipped.
+// validMask reports whether a password works for Salamander, which needs 4 bytes, and can be told from
+// ordinary words of a report.
+func validMask(password string) bool {
+	switch strings.ToLower(strings.TrimSpace(password)) {
+	case "none", "true", "false", "null":
+		return false
+	}
+	return len(strings.TrimSpace(password)) >= 4 && utf8.ValidString(password)
+}
+
+// parseHysteria2 accepts the links that XrayKeeper makes: the user is a UUID, and next to the name
+// of the server and the protocol there may be Salamander with its password. Links with a password
+// as the user, another obfuscation or an unchecked certificate come from another server and are skipped.
 func parseHysteria2(link string) (profile, clientcfg.Config) {
 	invalid := profile{Issue: "invalid_profile"}
 	u, err := url.Parse(link)
@@ -286,9 +296,18 @@ func parseHysteria2(link string) (profile, clientcfg.Config) {
 	if !hasUUID(link) || err != nil {
 		return otherProfile(transportHysteria2, link), clientcfg.Config{}
 	}
-	for key := range u.Query() {
-		if key != "sni" && key != "alpn" {
+	given := u.Query()
+	for key := range given {
+		if key != "sni" && key != "alpn" && key != "obfs" && key != "obfs-password" {
 			return otherProfile(transportHysteria2, link), clientcfg.Config{}
+		}
+	}
+	// Query leaves out what it cannot read, so the text of the link decides.
+	if strings.Contains(u.RawQuery, "obfs") {
+		// Apps before 0.9.0 skipped every link with obfuscation, so an unusual one must not refuse the whole list.
+		invalid = otherProfile(transportHysteria2, link)
+		if given.Get("obfs") != "salamander" || !validMask(given.Get("obfs-password")) {
+			return invalid, clientcfg.Config{}
 		}
 	}
 	if !cleanLink(link) || u.Path != "" && u.Path != "/" || !validHost(u.Hostname()) {
